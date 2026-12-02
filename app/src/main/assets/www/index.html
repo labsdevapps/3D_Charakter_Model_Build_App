@@ -26,6 +26,13 @@
   #move { grid-column:1 / span 2; grid-row:2; border:2px solid var(--line); border-top:none; background:var(--panel);
           padding:8px 10px calc(env(safe-area-inset-bottom, 0px) + 10px); }
   #move h2 { margin:0 0 6px; font-size:14px; letter-spacing:.04em; text-transform:uppercase; }
+  .seg { display:flex; gap:6px; flex-wrap:wrap; }
+  .seg button { border-radius:10px; padding:6px 10px; background:#fff; font-weight:700; font-size:12px; color:var(--ink); border:2px solid rgba(29,39,51,.35); }
+  .seg button.on { background:var(--accent); color:#fff; border-color:var(--accent); }
+  #tools { position:absolute; left:8px; top:34px; z-index:2; display:flex; flex-direction:column; gap:12px; }
+  #tools button { width:58px; height:58px; border-radius:50%; border:2px solid var(--line); background:rgba(255,255,255,.9);
+                  font-size:11px; font-weight:700; color:var(--ink); padding:0; }
+  #tools button.on { background:var(--accent); border-color:var(--accent); color:#fff; }
   #btns { display:flex; gap:8px; }
   #btns button { flex:1; height:52px; border-radius:12px; border:2px solid var(--line); background:#fff;
                  font-size:16px; font-weight:700; color:var(--ink); }
@@ -41,7 +48,13 @@
 <body>
 <div id="msg">Model yükleniyor…</div>
 <div id="app">
-  <div id="view"><div id="state">Boşta</div></div>
+  <div id="view"><div id="state">Boşta</div>
+    <div id="tools">
+      <button data-l="skel" class="on">İskelet</button>
+      <button data-l="body">Beden</button>
+      <button data-l="cloth">Elbise</button>
+    </div>
+  </div>
   <div id="props"><h2>Özellikler</h2><div id="propList"></div></div>
   <div id="move">
     <h2>Hareket</h2>
@@ -159,6 +172,62 @@ function play(name) {
   else if (prevName === 'Sit') stoolTimer = setTimeout(() => { stool.visible = false; }, 350);
 }
 
+// ---------- iskelet görünümü ----------
+const skel = new THREE.Group(); scene.add(skel);
+const links = [];            // kemik çubukları
+const joints = [];           // eklem küreleri
+const STUB = { Head: [0, 0.14, 0], Hand_L: [0.02, -0.1, 0], Hand_R: [-0.02, -0.1, 0], Foot_L: [0, 0, 0.2], Foot_R: [0, 0, 0.2] };
+const va = new THREE.Vector3(), vb = new THREE.Vector3(), dv = new THREE.Vector3(), UPV = new THREE.Vector3(0, 1, 0);
+
+function buildSkeleton() {
+  const bones = []; modelRoot.traverse((o) => { if (o.isBone) bones.push(o); });
+  bones.forEach((bn) => {
+    const col = bn.name.endsWith('_L') ? 0x2f6fd1 : bn.name.endsWith('_R') ? 0xd9382f : 0xe6a417;
+    const mat = new THREE.MeshBasicMaterial({ color: col, depthTest: false, transparent: true });
+    const jm = new THREE.Mesh(new THREE.SphereGeometry(0.03, 14, 10), mat);
+    jm.renderOrder = 11; skel.add(jm); joints.push({ bone: bn, mesh: jm });
+    const kids = bn.children.filter((x) => x.isBone);
+    const ends = kids.length ? kids.map((k) => ({ b: k })) : (STUB[bn.name] ? [{ stub: new THREE.Vector3(...STUB[bn.name]) }] : []);
+    ends.forEach((e) => {
+      const lm = new THREE.Mesh(new THREE.CylinderGeometry(0.013, 0.013, 1, 8), mat);
+      lm.renderOrder = 10; skel.add(lm); links.push({ a: bn, end: e, mesh: lm });
+    });
+  });
+}
+function updateSkeleton() {
+  player.updateMatrixWorld(true);
+  joints.forEach((j) => { j.bone.getWorldPosition(va); j.mesh.position.copy(va); });
+  links.forEach((l) => {
+    l.a.getWorldPosition(va);
+    if (l.end.b) l.end.b.getWorldPosition(vb); else vb.copy(l.end.stub).applyMatrix4(l.a.matrixWorld);
+    dv.subVectors(vb, va); const len = dv.length();
+    l.mesh.visible = len > 1e-4; if (len <= 1e-4) return;
+    l.mesh.position.copy(va).addScaledVector(dv, 0.5);
+    l.mesh.quaternion.setFromUnitVectors(UPV, dv.normalize());
+    l.mesh.scale.set(1, len, 1);
+  });
+}
+// katmanlar: İskelet / Beden / Elbise (sol düğmeler)
+// Not: GLB'de çıplak gövde yok; "Beden" = ten/saç + giysi parçaları nötr gri manken olarak.
+// "Elbise" = giysi parçaları gerçek renkleriyle. Gerçek çıplak beden sonraki adım.
+const layers = { skel: true, body: false, cloth: false };
+function applyLayers() {
+  document.querySelectorAll('#tools button').forEach((b) => b.classList.toggle('on', layers[b.dataset.l]));
+  if (!modelRoot) return;
+  skel.visible = layers.skel;
+  setClothes(layers.cloth);
+  const showCloth = layers.body || layers.cloth;
+  const ghost = layers.skel && (layers.body || layers.cloth);       // iskelet açıkken beden yarı saydam
+  Object.entries(mats).forEach(([k, m]) => {
+    m.visible = CLOTH.includes(k) ? showCloth : layers.body;
+    m.transparent = ghost; m.opacity = ghost ? 0.45 : 1; m.depthWrite = !ghost; m.needsUpdate = true;
+  });
+  if (layers.skel) updateSkeleton();
+}
+document.querySelectorAll('#tools button').forEach((b) => b.addEventListener('click', () => {
+  layers[b.dataset.l] = !layers[b.dataset.l]; applyLayers();
+}));
+
 new GLTFLoader().load('model.glb', (gltf) => {
   modelRoot = gltf.scene;
   modelRoot.traverse((o) => {
@@ -173,7 +242,9 @@ new GLTFLoader().load('model.glb', (gltf) => {
   gltf.animations.forEach((c) => { actions[c.name] = mixer.clipAction(c); });
   actions.Sit = mixer.clipAction(makeSitClip());
   play('Idle');
+  buildSkeleton();
   buildProps();
+  applyLayers();
   msg.remove();
 }, undefined, (e) => {
   msg.className = 'err';
@@ -204,6 +275,20 @@ function applyOpt(key, o) {
   m.visible = true;
   m.color.copy(hex(o.c));
   if (o.e !== undefined && m.emissive) m.emissive.copy(hex(o.e));
+}
+
+// Baz model (manken): giysi parçaları tek düz gri malzemeye geçer.
+// Not: GLB'de çıplak gövde mesh'i yok (gövde/bacak/ayak sadece giysi parçası olarak var),
+// bu yüzden gizlemek yerine nötr renge çevriliyor.
+const CLOTH = ['shirt', 'jeans', 'shoe'];
+const saved = {};
+function setClothes(on) {
+  CLOTH.forEach((k) => {
+    const m = mats[k]; if (!m) return;
+    if (!saved[k]) saved[k] = { c: m.color.clone(), r: m.roughness };
+    if (on) { m.color.copy(saved[k].c); m.roughness = saved[k].r; }
+    else { m.color.set('#c4c8cd'); m.roughness = 0.95; }
+  });
 }
 
 const SHOW_COLORS = false;   // renk seçimleri en sonda açılacak: true yap
@@ -281,6 +366,7 @@ const target = new THREE.Vector3(0, 0.95, 0);
 function tick() {
   const dt = Math.min(clock.getDelta(), 0.05);
   if (mixer) mixer.update(dt);
+  if (skel.visible && modelRoot) updateSkeleton();
 
   const name = current ? current.getClip().name : 'Idle';
   const sp = SPEED[name] || 0;
