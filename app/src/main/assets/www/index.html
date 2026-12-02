@@ -286,7 +286,7 @@ function buildSkeleton() {
     const isLimb = /^(UpperArm|LowerArm|UpperLeg|LowerLeg)_[LR]$/.test(bn.name);   // kol ve bacak kemikleri (şekil için)
     const mat = isRoot ? rootMat : boneMat;
     const hideJoint = TORSO_RE.test(bn.name);
-    const jointR = isRoot ? 0.02 : isFinger ? 0.0075 : /^(LowerArm|LowerLeg)_[LR]$/.test(bn.name) ? 0.036 : 0.03;   // diz ve dirsek biraz büyük
+    const jointR = isRoot ? 0.02 : isFinger ? 0.0075 : /^(LowerArm|LowerLeg)_[LR]$/.test(bn.name) ? 0.024 : 0.017;   // eklemler referans iskelete yakın: küçük kemik uçları
     const jm = new THREE.Mesh(new THREE.SphereGeometry(jointR, isFinger ? 8 : 14, isFinger ? 6 : 10), mat);
     jm.renderOrder = 11; jm.visible = !hideJoint; skel.add(jm); joints.push({ bone: bn, mesh: jm, hidden: hideJoint });
     if (isRoot) return;
@@ -302,6 +302,14 @@ function buildSkeleton() {
         : new THREE.Mesh(new THREE.CylinderGeometry(rad, rad, 1, isFinger ? 6 : 8), mat);
       lm.renderOrder = 10; skel.add(lm); links.push({ a: bn, end: e, mesh: lm });
     });
+  });
+  // Köprücük kemiği (görsel): boyun tabanından omuz eklemine. Sadece çizim; kemik yapısına dokunmaz.
+  const neckBone = bones.find((b) => b.name === 'Neck');
+  ['L', 'R'].forEach((s) => {
+    const armBone = bones.find((b) => b.name === 'UpperArm_' + s);
+    if (!neckBone || !armBone) return;
+    const cm = new THREE.Mesh(new THREE.CylinderGeometry(0.009, 0.009, 1, 8), boneMat);
+    cm.renderOrder = 10; skel.add(cm); links.push({ a: neckBone, end: { b: armBone }, mesh: cm });
   });
 }
 function updateSkeleton() {
