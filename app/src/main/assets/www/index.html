@@ -176,22 +176,25 @@ function play(name) {
 const skel = new THREE.Group(); scene.add(skel);
 const links = [];            // kemik çubukları
 const joints = [];           // eklem küreleri
-const STUB = { Head: [0, 0.14, 0], Hand_L: [0.02, -0.1, 0], Hand_R: [-0.02, -0.1, 0], Foot_L: [0, 0, 0.2], Foot_R: [0, 0, 0.2] };
+const STUB = { Head: [0, 0.14, 0], Foot_L: [0, 0, 0.2], Foot_R: [0, 0, 0.2] };
+const FINGER_RE = /^(Thumb|Index|Middle|Ring|Pinky)/;     // parmak kemikleri: küçük ve turkuaz çizilir
 const va = new THREE.Vector3(), vb = new THREE.Vector3(), dv = new THREE.Vector3(), UPV = new THREE.Vector3(0, 1, 0);
 
 function buildSkeleton() {
   const bones = []; modelRoot.traverse((o) => { if (o.isBone) bones.push(o); });
   bones.forEach((bn) => {
     const isRoot = bn.name === 'Root';     // zemindeki kök: küçük gri nokta, çubuk çizilmez
-    const col = isRoot ? 0x8a929b : /_[LR]$/.test(bn.name) ? 0x2f6fd1 : 0xe6a417;   // kol ve bacaklar mavi, gövde sarı
+    const isFinger = FINGER_RE.test(bn.name);
+    const col = isRoot ? 0x8a929b : isFinger ? 0x17a398 : /_[LR]$/.test(bn.name) ? 0x2f6fd1 : 0xe6a417;   // parmaklar turkuaz, kol ve bacaklar mavi, gövde sarı
     const mat = new THREE.MeshBasicMaterial({ color: col, depthTest: false, transparent: true });
-    const jm = new THREE.Mesh(new THREE.SphereGeometry(isRoot ? 0.02 : 0.03, 14, 10), mat);
+    const jm = new THREE.Mesh(new THREE.SphereGeometry(isRoot ? 0.02 : isFinger ? 0.0075 : 0.03, isFinger ? 8 : 14, isFinger ? 6 : 10), mat);
     jm.renderOrder = 11; skel.add(jm); joints.push({ bone: bn, mesh: jm });
     if (isRoot) return;
     const kids = bn.children.filter((x) => x.isBone);
     const ends = kids.length ? kids.map((k) => ({ b: k })) : (STUB[bn.name] ? [{ stub: new THREE.Vector3(...STUB[bn.name]) }] : []);
     ends.forEach((e) => {
-      const lm = new THREE.Mesh(new THREE.CylinderGeometry(0.013, 0.013, 1, 8), mat);
+      const rad = isFinger ? 0.0035 : 0.013;
+      const lm = new THREE.Mesh(new THREE.CylinderGeometry(rad, rad, 1, isFinger ? 6 : 8), mat);
       lm.renderOrder = 10; skel.add(lm); links.push({ a: bn, end: e, mesh: lm });
     });
   });
@@ -209,6 +212,42 @@ function updateSkeleton() {
     l.mesh.scale.set(1, len, 1);
   });
 }
+// ---------- el pozu (parmak kemikleri) ----------
+// Parmak kemiklerinin bind rotasyonu birimdir; eğilme = kemiğin yerel Z ekseni etrafında dönüş.
+// Sol el −Z, sağ el +Z yönünde bükülür (ayna). Açılar bind pozuna göre (derece):
+//   f = [Boğum1 (MCP), Boğum2 (PIP), Boğum3 (DIP)]   t = [başparmak yaw (Y), Thumb1 bükme, Thumb2, Thumb3]
+// Rahat = bind pozu (meshin kendi hafif kıvrımı); eksi değer parmağı düzleştirir.
+const HAND_POSES = {
+  relax: null,
+  fist: { f: [80, 95, 60], t: [-45, 45, 30, 20] },
+  open: { f: [-10, -50, -35], t: [35, -10, -10, -10] },
+};
+let handTargets = new Map();             // kemik adı -> hedef quaternion
+const fingerBones = [];                  // { bone, name } (uç kemikleri hariç)
+function collectFingers() {
+  modelRoot.traverse((o) => { if (o.isBone && FINGER_RE.test(o.name) && /[123]_[LR]$/.test(o.name)) fingerBones.push(o); });
+}
+function setHandPose(key) {
+  const P = HAND_POSES[key], D = Math.PI / 180;
+  const qz = (a) => new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), a * D);
+  const qy = (a) => new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), a * D);
+  handTargets = new Map();
+  fingerBones.forEach((bn) => {
+    const m = /^(\w+?)([123])_([LR])$/.exec(bn.name); if (!m) return;
+    const k = +m[2], sg = m[3] === 'L' ? -1 : 1;
+    let q = new THREE.Quaternion();                         // birim = bind pozu
+    if (P) {
+      if (m[1] === 'Thumb') q = k === 1 ? qy(sg * P.t[0]).multiply(qz(sg * P.t[1])) : qz(sg * P.t[k]);
+      else q = qz(sg * P.f[k - 1]);
+    }
+    handTargets.set(bn, q);
+  });
+}
+function updateHand(dt) {
+  const a = 1 - Math.exp(-dt * 12);
+  handTargets.forEach((q, bn) => bn.quaternion.slerp(q, a));
+}
+
 // katmanlar: İskelet / Beden / Elbise (sol düğmeler)
 // Not: GLB'de çıplak gövde yok; "Beden" = ten/saç + giysi parçaları nötr gri manken olarak.
 // "Elbise" = giysi parçaları gerçek renkleriyle. Gerçek çıplak beden sonraki adım.
@@ -244,6 +283,7 @@ new GLTFLoader().load('model.glb', (gltf) => {
   gltf.animations.forEach((c) => { actions[c.name] = mixer.clipAction(c); });
   actions.Sit = mixer.clipAction(makeSitClip());
   play('Idle');
+  collectFingers(); setHandPose('relax');
   buildSkeleton();
   buildProps();
   applyLayers();
@@ -318,6 +358,15 @@ function buildProps() {
   h.innerHTML = '<label>Boy</label><input id="height" type="range" min="0.85" max="1.15" step="0.01" value="1">';
   root.appendChild(h);
   h.querySelector('input').addEventListener('input', (e) => { player.scale.setScalar(+e.target.value); });
+
+  const hp = document.createElement('div'); hp.className = 'prop';
+  hp.innerHTML = '<label>El</label><div class="seg"><button data-h="relax" class="on">Rahat</button>' +
+    '<button data-h="fist">Yumruk</button><button data-h="open">Açık</button></div>';
+  root.appendChild(hp);
+  const hb = [...hp.querySelectorAll('button')];
+  hb.forEach((b) => b.addEventListener('click', () => {
+    hb.forEach((x) => x.classList.toggle('on', x === b)); setHandPose(b.dataset.h);
+  }));
 }
 
 // ---------- hareket butonları ----------
@@ -368,6 +417,7 @@ const target = new THREE.Vector3(0, 0.95, 0);
 function tick() {
   const dt = Math.min(clock.getDelta(), 0.05);
   if (mixer) mixer.update(dt);
+  updateHand(dt);
   if (skel.visible && modelRoot) updateSkeleton();
 
   const name = current ? current.getClip().name : 'Idle';

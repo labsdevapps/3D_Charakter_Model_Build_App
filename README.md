@@ -24,13 +24,14 @@ Tek bir akış:
 
 - **Sol:** katman düğmeleri (İskelet / Beden / Elbise), bağımsız açılıp kapanır
 - **Orta:** 3D sahne (sürükle = döndür, iki parmak = yakınlaştır)
-- **Sağ:** Özellikler paneli (şimdilik Boy)
+- **Sağ:** Özellikler paneli (Boy, El pozu: Rahat / Yumruk / Açık)
 - **Alt:** Hareket (Yürü, Koş, Otur; tekrar basınca boşta)
 
 ## Model kalite hedefleri (kontrol listesi)
 
 **İskelet ve hiyerarşi**
 - [x] Tek kök kemik (`Root → Hips`)
+- [x] El ve parmak kemikleri: her elde 20 kemik, 3 boğumlu parmaklar (aşağıda)
 - [x] Pivot ayak tabanında, ölçek/rotasyon uygulanmış, +Y yukarı, +Z ileri
 - [ ] Mixamo/Humanoid uyumlu kemik isimleri (retarget için)
 - [ ] T veya A bind pose (şu an kollar aşağı sarkık)
@@ -38,7 +39,8 @@ Tek bir akış:
 
 **Skinning ve mesh**
 - [x] Vertex başına en fazla 4 kemik etkisi
-- [ ] Yumuşak skinning (eklemlerde yeterli kenar halkası olan mesh gerekir)
+- [x] Parmak eklemlerinde yumuşak skinning (knuckle / PIP / DIP geçişleri)
+- [ ] Vücut eklemlerinde yumuşak skinning (eklemlerde yeterli kenar halkası olan mesh gerekir)
 - [ ] Gerçek, kıyafetsiz baz gövde mesh'i (şu an gövde/bacak/ayak yalnızca giysi parçası)
 - [ ] Morph target (yüz ifadeleri)
 - [x] Frustum culling güvenliği
@@ -71,6 +73,33 @@ Tek bir akış:
 7. **Dışa aktarma:** seçimlerle `.glb` kaydet
 8. **Yayın:** ikon, imza, release APK
 
+## El ve parmak kemikleri
+
+Her elde 20 kemik, doğrudan `Hand_L` / `Hand_R` altında (Mixamo gibi metakarpal kemiği yok):
+
+```
+Hand_L
+ ├─ Thumb1_L  → Thumb2_L  → Thumb3_L  → ThumbTip_L      (CMC → MCP → IP → uç)
+ ├─ Index1_L  → Index2_L  → Index3_L  → IndexTip_L      (MCP → PIP → DIP → uç)
+ ├─ Middle…_L   Ring…_L   Pinky…_L                       (aynı yapı)
+Hand_R  (aynı, ayna)
+```
+
+- Toplam 58 kemik (18 vücut + 40 el). `…Tip` kemikleri ağırlıksızdır; son boğumun yönünü/boyunu belirler,
+  Blender/Unity'ye aktarımda son kemiğin kuyruğu olur, yüzük/eldiven gibi nesneler için bağlama noktasıdır.
+- Eklem noktaları elle yazılmadı: araç, el mesh'indeki parmak tüplerinin halkalarından okur.
+- Eğilme: kemiğin yerel **Z ekseni** (bind rotasyonları birimdir, vücut iskeletiyle aynı kural). Sol el −Z, sağ el +Z yönünde kıvrılır.
+- Skinning: knuckle, PIP ve DIP bölgelerinde iki kemik arasında smoothstep geçiş; tırnaklar son boğuma bağlı.
+  Vertex başına en fazla 2 kemik, ağırlık toplamı tam 1.
+- Doğrulama: Khronos glTF Validator 0 hata; dinlenme pozunda mesh sapması < 1e-6 m; three.js ile bağımsız
+  CPU skinning sonuçları birebir aynı; sol/sağ el simetrik.
+
+Modeli yeniden üretmek (Termux'ta repo kökünden):
+
+```
+sh tools/build_model.sh     # model_original.glb → Root kemiği → parmak kemikleri → model.glb
+```
+
 ## Şu anki durum
 
 Mevcut `model.glb` bir **başlangıç şablonu**dur: kafa/eller ten mesh'i, gövde-bacak-ayak giysi parçaları. Çıplak gövde yoktur; **Beden** düğmesi bu yüzden nötr gri manken olarak gösterir. Gerçek baz gövde 2. adımda üretilecek.
@@ -83,6 +112,8 @@ app/src/main/assets/www/model.glb    Karakter modeli
 app/src/main/assets/www/lib/         Gömülü three.js (çevrimdışı)
 app/src/main/java/.../MainActivity   WebView (WebViewAssetLoader)
 tools/fix_model.py                   GLB aracı (tek kök kemik; SMOOTH=1 deneysel)
+tools/add_fingers.py                 GLB aracı (el/parmak kemikleri + skinning)
+tools/build_model.sh                 İkisini sırayla çalıştırır, model.glb üretir
 tools/model_original.glb             Orijinal şablon model
 .github/workflows/build.yml          Debug APK derleme
 ```
