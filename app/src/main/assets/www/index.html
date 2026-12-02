@@ -640,8 +640,15 @@ new GLTFLoader().load('model.glb', (gltf) => {
   };
   const crawlOps = { UpperLeg_L: { rot: [-80, 0, 0] }, UpperLeg_R: { rot: [-80, 0, 0] }, LowerLeg_L: { rot: [100, 0, 0] }, LowerLeg_R: { rot: [100, 0, 0] }, Spine: { rot: [-70, 0, 0] }, UpperArm_L: { rot: [-80, 0, 0] }, UpperArm_R: { rot: [-80, 0, 0] } };
   low('Crawl', crawlOps, 0.6, 0.45);
-  // Sürünme: önceki hali geri alındı (yeni poz test edilemedi, bozuk çıktı)
-  low('Prone', crawlOps, 0.4, 0.3);
+  // Sürünme: karın üstü. Gövde öne 90° yatırılır (tick içinde), bacaklar düz arkaya uzanır,
+  // kollar yerde dinlenen pozda. Kol ileri uzanması henüz doğrulanmadı.
+  actions.Prone = mixer.clipAction(makeClip('Prone', 1.6, {
+    Spine: H(1.6, 0), Chest: H(1.6, 0), Head: H(1.6, 0),
+    UpperArm_L: H(1.6, 0), UpperArm_R: H(1.6, 0),
+    LowerArm_L: H(1.6, 0), LowerArm_R: H(1.6, 0),
+    UpperLeg_L: H(1.6, 0), UpperLeg_R: H(1.6, 0),
+    LowerLeg_L: H(1.6, 0), LowerLeg_R: H(1.6, 0),
+  }, [[0, 0.98], [1.6, 0.98]]));
   low('KneelWalk', { UpperLeg_L: { rot: [-90, 0, 0] }, LowerLeg_L: { rot: [90, 0, 0] }, UpperLeg_R: { rot: [-20, 0, 0] }, LowerLeg_R: { rot: [20, 0, 0] } }, 0.8, 0.55);
   // Merdiven çıkarken gövde öne eğilir (-), inerken geriye (+)
   low('StairUp', { Spine: { rot: [-8, 0, 0] }, UpperLeg_L: { rot: [-35, 0, 0] }, UpperLeg_R: { rot: [-35, 0, 0] }, LowerLeg_L: { rot: [25, 0, 0] }, LowerLeg_R: { rot: [25, 0, 0] } }, 0.9, 1);
@@ -880,6 +887,11 @@ function tick() {
     grid.position.z += (-sd * sn - sp * c) * dt;
     grid.position.x = ((grid.position.x % 1) + 1) % 1;
     grid.position.z = ((grid.position.z % 1) + 1) % 1;
+  }
+  if (!fallDown) {                                       // Sürünmede gövde yüzüstü yatar, diğer hareketlerde dikelir
+    const lying = current && current.getClip().name === 'Prone';
+    tumTarget = lying ? Math.PI / 2 : 0; tumSpeed = 3;
+    player.position.y = 0.1 * Math.max(0, Math.min(1, player.rotation.x / (Math.PI / 2)));
   }
   { const d = tumTarget - player.rotation.x; if (Math.abs(d) > 1e-4) player.rotation.x += Math.sign(d) * Math.min(Math.abs(d), tumSpeed * dt); }
 
