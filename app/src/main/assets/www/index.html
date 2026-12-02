@@ -1,0 +1,299 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>3D Karakter</title>
+<style>
+  :root { --bg:#b9cbdc; --ink:#1d2733; --panel:#f4f6f8; --line:#1d2733; --accent:#e65a28; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin:0; height:100%; overflow:hidden; background:var(--bg); color:var(--ink);
+               font-family: system-ui, sans-serif; user-select:none; -webkit-user-select:none; }
+  #app { position:fixed; inset:0; display:grid; grid-template-columns: 1fr minmax(120px, 34%);
+         grid-template-rows: 1fr auto; padding-top: env(safe-area-inset-top, 0px); }
+  #view { position:relative; grid-column:1; grid-row:1; border:2px solid var(--line); overflow:hidden; touch-action:none; }
+  #view canvas { display:block; width:100%; height:100%; }
+  #props { grid-column:2; grid-row:1; border:2px solid var(--line); border-left:none; background:var(--panel);
+           overflow-y:auto; padding:8px 8px 12px; }
+  #props h2 { margin:0 0 6px; font-size:14px; letter-spacing:.04em; text-transform:uppercase; }
+  .prop { margin:0 0 12px; }
+  .prop label { display:block; font-size:12px; font-weight:700; margin-bottom:5px; }
+  .sw { display:flex; flex-wrap:wrap; gap:6px; }
+  .sw button { width:26px; height:26px; border-radius:50%; border:2px solid rgba(29,39,51,.35); padding:0; }
+  .sw button.on { border-color:var(--ink); box-shadow:0 0 0 2px #fff inset; transform:scale(1.1); }
+  .sw button.none { background:repeating-linear-gradient(45deg,#fff,#fff 4px,#ccc 4px,#ccc 8px); }
+  input[type=range] { width:100%; accent-color:var(--accent); }
+  #move { grid-column:1 / span 2; grid-row:2; border:2px solid var(--line); border-top:none; background:var(--panel);
+          padding:8px 10px calc(env(safe-area-inset-bottom, 0px) + 10px); }
+  #move h2 { margin:0 0 6px; font-size:14px; letter-spacing:.04em; text-transform:uppercase; }
+  #btns { display:flex; gap:8px; }
+  #btns button { flex:1; height:52px; border-radius:12px; border:2px solid var(--line); background:#fff;
+                 font-size:16px; font-weight:700; color:var(--ink); }
+  #btns button.on { background:var(--accent); border-color:var(--accent); color:#fff; }
+  #state { position:absolute; left:8px; top:8px; font-size:12px; font-weight:700; text-shadow:0 1px 0 rgba(255,255,255,.7);
+           pointer-events:none; }
+  #msg { position:fixed; inset:0; z-index:9; display:flex; align-items:center; justify-content:center; text-align:center;
+         padding:24px; background:var(--bg); font-size:16px; }
+  #msg.err { color:#9b1c1c; }
+  @media (orientation: landscape) { #app { grid-template-columns: 1fr 240px; } }
+</style>
+</head>
+<body>
+<div id="msg">Model yükleniyor…</div>
+<div id="app">
+  <div id="view"><div id="state">Boşta</div></div>
+  <div id="props"><h2>Özellikler</h2><div id="propList"></div></div>
+  <div id="move">
+    <h2>Hareket</h2>
+    <div id="btns">
+      <button data-a="Walk">Yürü</button>
+      <button data-a="Run">Koş</button>
+      <button data-a="Sit">Otur</button>
+    </div>
+  </div>
+</div>
+
+<script type="importmap">
+{ "imports": { "three": "./lib/three.module.js", "three/addons/": "./lib/" } }
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+
+const msg = document.getElementById('msg');
+const view = document.getElementById('view');
+const stateEl = document.getElementById('state');
+
+// ---------- sahne ----------
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+view.prepend(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0xb9cbdc);
+scene.fog = new THREE.Fog(0xb9cbdc, 8, 24);
+const camera = new THREE.PerspectiveCamera(40, 1, 0.1, 100);
+
+scene.add(new THREE.HemisphereLight(0xffffff, 0x8a8f99, 1.1));
+const sun = new THREE.DirectionalLight(0xffffff, 2.0);
+sun.position.set(3, 6, 4);
+sun.castShadow = true;
+sun.shadow.mapSize.set(1024, 1024);
+Object.assign(sun.shadow.camera, { left: -3, right: 3, top: 3, bottom: -3, near: 1, far: 20 });
+sun.shadow.bias = -0.0005;
+scene.add(sun);
+
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(100, 100), new THREE.MeshStandardMaterial({ color: 0xd9dde2, roughness: 1 }));
+ground.rotation.x = -Math.PI / 2;
+ground.receiveShadow = true;
+scene.add(ground);
+
+// yürürken/koşarken yer çizgileri geriye kayar (karakter yerinde durur)
+const grid = new THREE.GridHelper(60, 60, 0x9aa3ad, 0xc3c9d0);
+grid.position.y = 0.002;
+scene.add(grid);
+
+// oturma için tabure
+const stool = new THREE.Group();
+const woodMat = new THREE.MeshStandardMaterial({ color: 0x8a6a4a, roughness: 0.8 });
+const seat = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.05, 0.42), woodMat);
+seat.position.y = 0.43; seat.castShadow = seat.receiveShadow = true;
+stool.add(seat);
+[[-0.17, -0.17], [0.17, -0.17], [-0.17, 0.17], [0.17, 0.17]].forEach(([x, z]) => {
+  const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.41, 8), woodMat);
+  leg.position.set(x, 0.205, z); leg.castShadow = true; stool.add(leg);
+});
+stool.position.set(0, 0, -0.06);
+stool.visible = false;
+scene.add(stool);
+
+// ---------- karakter ----------
+const player = new THREE.Group();
+scene.add(player);
+let mixer = null, current = null, modelRoot = null;
+const actions = {};
+const mats = {};            // skin, hair, shirt, jeans, shoe
+const LABEL = { Idle: 'Boşta', Walk: 'Yürüyor', Run: 'Koşuyor', Sit: 'Oturuyor' };
+
+// Otur animasyonu GLB'de yok: kemiklerden kod ile üretiliyor.
+// Model +Z'ye bakıyor; uyluk -X ile öne, baldır +X ile geri döner.
+function q(x, y, z) { return new THREE.Quaternion().setFromEuler(new THREE.Euler(x, y, z)); }
+function makeSitClip() {
+  const D = Math.PI / 180, T = [0, 0.7];
+  const rot = (bone, a, b) => new THREE.QuaternionKeyframeTrack(bone + '.quaternion', T,
+    [...q(...a).toArray(), ...q(...b).toArray()]);
+  const tracks = [
+    new THREE.VectorKeyframeTrack('Hips.position', T, [0, 0.98, 0, 0, 0.545, 0]),
+    rot('UpperLeg_L', [0, 0, 0], [-90 * D, 0, 0]),
+    rot('UpperLeg_R', [0, 0, 0], [-90 * D, 0, 0]),
+    rot('LowerLeg_L', [0, 0, 0], [90 * D, 0, 0]),
+    rot('LowerLeg_R', [0, 0, 0], [90 * D, 0, 0]),
+    rot('Spine',      [0, 0, 0], [-4 * D, 0, 0]),
+    rot('Chest',      [0, 0, 0], [-4 * D, 0, 0]),
+    rot('Head',       [0, 0, 0], [6 * D, 0, 0]),
+    rot('UpperArm_L', [0, 0, 0], [-30 * D, 0, -6 * D]),
+    rot('UpperArm_R', [0, 0, 0], [-30 * D, 0, 6 * D]),
+    rot('LowerArm_L', [0, 0, 0], [-55 * D, 0, 0]),
+    rot('LowerArm_R', [0, 0, 0], [-55 * D, 0, 0]),
+  ];
+  return new THREE.AnimationClip('Sit', 0.7, tracks);
+}
+
+let stoolTimer = null;
+function play(name) {
+  const next = actions[name]; if (!next || current === next) return;
+  const prevName = current ? current.getClip().name : null;
+  next.reset();
+  if (name === 'Sit') { next.setLoop(THREE.LoopOnce, 1); next.clampWhenFinished = true; }
+  else next.setLoop(THREE.LoopRepeat, Infinity);
+  next.enabled = true;
+  next.play();
+  if (current) current.crossFadeTo(next, 0.3, false);
+  current = next;
+  stateEl.textContent = LABEL[name] || name;
+
+  clearTimeout(stoolTimer);
+  if (name === 'Sit') stool.visible = true;
+  else if (prevName === 'Sit') stoolTimer = setTimeout(() => { stool.visible = false; }, 350);
+}
+
+new GLTFLoader().load('model.glb', (gltf) => {
+  modelRoot = gltf.scene;
+  modelRoot.traverse((o) => {
+    if (o.isMesh) {
+      o.castShadow = true; o.frustumCulled = false;
+      const list = Array.isArray(o.material) ? o.material : [o.material];
+      list.forEach((m) => { if (m.name) mats[m.name] = m; });
+    }
+  });
+  player.add(modelRoot);
+  mixer = new THREE.AnimationMixer(modelRoot);
+  gltf.animations.forEach((c) => { actions[c.name] = mixer.clipAction(c); });
+  actions.Sit = mixer.clipAction(makeSitClip());
+  play('Idle');
+  buildProps();
+  msg.remove();
+}, undefined, (e) => {
+  msg.className = 'err';
+  msg.textContent = 'model.glb yüklenemedi.';
+  console.error(e);
+});
+
+// ---------- özellikler paneli ----------
+const hex = (h) => new THREE.Color(h);
+const PROPS = [
+  { key: 'skin', label: 'Ten', opts: [
+      { c: '#ffffff', e: '#000000', sw: '#b78669' },   // orijinal
+      { c: '#ffffff', e: '#2a1f18', sw: '#e3b99c' },   // açık
+      { c: '#c9a58e', e: '#000000', sw: '#94705a' },
+      { c: '#8a6552', e: '#000000', sw: '#5e3f31' },
+      { c: '#5b4033', e: '#000000', sw: '#3c281f' } ] },
+  { key: 'hair', label: 'Saç', opts: [
+      { c: '#0e0a08', sw: '#0e0a08' }, { c: '#4a3222', sw: '#4a3222' }, { c: '#8a5a2b', sw: '#8a5a2b' },
+      { c: '#d6b25e', sw: '#d6b25e' }, { c: '#a8321e', sw: '#a8321e' }, { c: '#8e949c', sw: '#8e949c' }, { none: true } ] },
+  { key: 'shirt', label: 'Gömlek', opts: ['#eeeef0', '#d9382f', '#2f6fd1', '#2e9e5b', '#f0b429', '#7a4fc9', '#1d2733'].map((c) => ({ c, sw: c })) },
+  { key: 'jeans', label: 'Pantolon', opts: ['#0a0f1c', '#2c4a7a', '#5b6f8f', '#4a3a2c', '#3c3c3c', '#8c8c7a'].map((c) => ({ c, sw: c })) },
+  { key: 'shoe', label: 'Ayakkabı', opts: ['#1b1b1d', '#ffffff', '#d9382f', '#2f6fd1', '#6b4a2e'].map((c) => ({ c, sw: c })) },
+];
+
+function applyOpt(key, o) {
+  const m = mats[key]; if (!m) return;
+  if (o.none) { m.visible = false; return; }
+  m.visible = true;
+  m.color.copy(hex(o.c));
+  if (o.e !== undefined && m.emissive) m.emissive.copy(hex(o.e));
+}
+
+function buildProps() {
+  const root = document.getElementById('propList');
+  PROPS.forEach((p) => {
+    const wrap = document.createElement('div'); wrap.className = 'prop';
+    wrap.innerHTML = `<label>${p.label}</label>`;
+    const row = document.createElement('div'); row.className = 'sw';
+    p.opts.forEach((o, i) => {
+      const b = document.createElement('button');
+      if (o.none) b.className = 'none'; else b.style.background = o.sw;
+      b.setAttribute('aria-label', p.label + ' ' + (i + 1));
+      if (i === 0) b.classList.add('on');
+      b.addEventListener('click', () => {
+        row.querySelectorAll('button').forEach((x) => x.classList.remove('on'));
+        b.classList.add('on'); applyOpt(p.key, o);
+      });
+      row.appendChild(b);
+    });
+    wrap.appendChild(row); root.appendChild(wrap);
+  });
+  const h = document.createElement('div'); h.className = 'prop';
+  h.innerHTML = '<label>Boy</label><input id="height" type="range" min="0.85" max="1.15" step="0.01" value="1">';
+  root.appendChild(h);
+  h.querySelector('input').addEventListener('input', (e) => { player.scale.setScalar(+e.target.value); });
+}
+
+// ---------- hareket butonları ----------
+const btns = [...document.querySelectorAll('#btns button')];
+let active = null;
+btns.forEach((b) => b.addEventListener('click', () => {
+  const a = b.dataset.a;
+  if (active === a) { active = null; play('Idle'); }   // tekrar basınca boşta
+  else { active = a; play(a); }
+  btns.forEach((x) => x.classList.toggle('on', x.dataset.a === active));
+}));
+
+// ---------- kamera: sürükle = döndür, iki parmak = yakınlaştır ----------
+let yaw = 0.5, pitch = 0.18, dist = 5.2;
+const ptrs = new Map(); let pinch0 = 0, dist0 = 0;
+const cv = renderer.domElement;
+cv.addEventListener('pointerdown', (e) => {
+  cv.setPointerCapture(e.pointerId); ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (ptrs.size === 2) { const [a, b] = [...ptrs.values()]; pinch0 = Math.hypot(a.x - b.x, a.y - b.y); dist0 = dist; }
+});
+cv.addEventListener('pointermove', (e) => {
+  const p = ptrs.get(e.pointerId); if (!p) return;
+  if (ptrs.size === 1) {
+    yaw -= (e.clientX - p.x) * 0.007;
+    pitch = THREE.MathUtils.clamp(pitch + (e.clientY - p.y) * 0.004, -0.05, 1.1);
+  }
+  p.x = e.clientX; p.y = e.clientY;
+  if (ptrs.size === 2) {
+    const [a, b] = [...ptrs.values()]; const d = Math.hypot(a.x - b.x, a.y - b.y);
+    if (pinch0 > 0) dist = THREE.MathUtils.clamp(dist0 * pinch0 / d, 2.2, 9);
+  }
+});
+const up = (e) => { ptrs.delete(e.pointerId); };
+cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
+cv.addEventListener('wheel', (e) => { dist = THREE.MathUtils.clamp(dist + e.deltaY * 0.004, 2.2, 9); }, { passive: true });
+
+function resize() {
+  const w = view.clientWidth, h = view.clientHeight; if (!w || !h) return;
+  renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix();
+}
+new ResizeObserver(resize).observe(view);
+addEventListener('resize', resize);
+
+// ---------- döngü ----------
+const SPEED = { Walk: 1.6, Run: 4.2 };
+const clock = new THREE.Clock();
+const target = new THREE.Vector3(0, 0.95, 0);
+function tick() {
+  const dt = Math.min(clock.getDelta(), 0.05);
+  if (mixer) mixer.update(dt);
+
+  const name = current ? current.getClip().name : 'Idle';
+  const sp = SPEED[name] || 0;
+  if (sp) { grid.position.z -= sp * dt; grid.position.z = ((grid.position.z % 1) + 1) % 1; }
+
+  camera.position.set(
+    target.x + Math.sin(yaw) * Math.cos(pitch) * dist,
+    target.y + Math.sin(pitch) * dist,
+    target.z + Math.cos(yaw) * Math.cos(pitch) * dist);
+  camera.lookAt(target);
+  renderer.render(scene, camera);
+  requestAnimationFrame(tick);
+}
+resize();
+tick();
+</script>
+</body>
+</html>
