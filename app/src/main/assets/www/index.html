@@ -639,10 +639,18 @@ new GLTFLoader().load('model.glb', (gltf) => {
     if (tr) for (let i = 1; i < tr.values.length; i += 3) tr.values[i] *= k;
   };
   const crawlOps = { UpperLeg_L: { rot: [-80, 0, 0] }, UpperLeg_R: { rot: [-80, 0, 0] }, LowerLeg_L: { rot: [100, 0, 0] }, LowerLeg_R: { rot: [100, 0, 0] }, Spine: { rot: [-70, 0, 0] }, UpperArm_L: { rot: [-80, 0, 0] }, UpperArm_R: { rot: [-80, 0, 0] } };
-  low('Crawl', crawlOps, 0.6, 0.45);
+  const HOLD_POSE = (x = 0, y = 0, z = 0) => [[0, 0, 0, 0], [0, x, y, z], [1.6, x, y, z]];
+  // Emekleme: eller ve dizler yerde, gövde yerden yukarıda. Gövde öne yatık (Spine +90), kollar yere dik (-90),
+  // alt bacaklar yerde geriye (+90). Ölçüm: el ve diz y≈0, ayak ucu yerde.
+  actions.Crawl = mixer.clipAction(makeClip('Crawl', 1.6, {
+    Spine: HOLD_POSE(90), Chest: HOLD_POSE(0), Head: HOLD_POSE(0),
+    UpperArm_L: HOLD_POSE(-90), UpperArm_R: HOLD_POSE(-90),
+    LowerArm_L: HOLD_POSE(0), LowerArm_R: HOLD_POSE(0),
+    UpperLeg_L: HOLD_POSE(0), UpperLeg_R: HOLD_POSE(0),
+    LowerLeg_L: HOLD_POSE(90), LowerLeg_R: HOLD_POSE(90),
+  }, [[0, 0.5], [1.6, 0.5]]));
   // Sürünme: karın üstü. Gövde öne 90° yatırılır (tick içinde), kollar öne uzanır, bacaklar düz arkaya uzanır.
   // Sabit poz: tüm kare değerleri aynı (interpolasyon yok). Açılar derece, [x, y, z].
-  const HOLD_POSE = (x = 0, y = 0, z = 0) => [[0, 0, 0, 0], [0, x, y, z], [1.6, x, y, z]];
   actions.Prone = mixer.clipAction(makeClip('Prone', 1.6, {
     Spine: HOLD_POSE(), Chest: HOLD_POSE(), Head: HOLD_POSE(),
     UpperArm_L: HOLD_POSE(180), UpperArm_R: HOLD_POSE(180),
