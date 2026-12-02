@@ -183,7 +183,7 @@ function buildSkeleton() {
   const bones = []; modelRoot.traverse((o) => { if (o.isBone) bones.push(o); });
   bones.forEach((bn) => {
     const isRoot = bn.name === 'Root';     // zemindeki kök: küçük gri nokta, çubuk çizilmez
-    const col = isRoot ? 0x8a929b : bn.name.endsWith('_L') ? 0x2f6fd1 : bn.name.endsWith('_R') ? 0xd9382f : 0xe6a417;
+    const col = isRoot ? 0x8a929b : /_[LR]$/.test(bn.name) ? 0x2f6fd1 : 0xe6a417;   // kol ve bacaklar mavi, gövde sarı
     const mat = new THREE.MeshBasicMaterial({ color: col, depthTest: false, transparent: true });
     const jm = new THREE.Mesh(new THREE.SphereGeometry(isRoot ? 0.02 : 0.03, 14, 10), mat);
     jm.renderOrder = 11; skel.add(jm); joints.push({ bone: bn, mesh: jm });
