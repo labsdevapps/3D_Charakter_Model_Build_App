@@ -11,4 +11,4 @@ python3 add_toes.py     $T/model_fingers.glb $T/model_toes.glb
 python3 add_skull.py    $T/model_toes.glb $T/model_skull.glb
 python3 add_torso.py    $T/model_skull.glb $T/model_torso.glb
 python3 add_pelvis.py   $T/model_torso.glb $T/model_full.glb
-python3 strip_non_skeleton.py $T/model_full.glb ../app/src/main/assets/www/model.glb
+cp $T/model_full.glb ../app/src/main/assets/www/model.glb

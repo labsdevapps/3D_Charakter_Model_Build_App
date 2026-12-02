@@ -351,7 +351,13 @@ new GLTFLoader().load('model.glb', (gltf) => {
     if (o.isMesh) {
       o.castShadow = true; o.frustumCulled = false;
       const list = Array.isArray(o.material) ? o.material : [o.material];
-      list.forEach((m) => { if (m.name) mats[m.name] = m; });
+      list.forEach((m) => {
+        if (!m) return;
+        const name = (m.name || '').toLowerCase();
+        if (m.name) mats[m.name] = m;
+        // Keep the original, known-good GLB intact; hide skin, hair and clothes here.
+        m.visible = BONE.includes(name);
+      });
     }
   });
   player.add(modelRoot);
@@ -367,7 +373,7 @@ new GLTFLoader().load('model.glb', (gltf) => {
   msg.remove();
 }, undefined, (e) => {
   msg.className = 'err';
-  msg.textContent = 'model.glb yüklenemedi.';
+  msg.textContent = 'Model yüklenemedi: ' + (e?.message || String(e));
   console.error(e);
 });
 
