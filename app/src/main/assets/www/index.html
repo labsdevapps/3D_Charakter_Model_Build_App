@@ -9,12 +9,19 @@
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   html, body { margin:0; height:100%; overflow:hidden; background:var(--bg); color:var(--ink);
                font-family: system-ui, sans-serif; user-select:none; -webkit-user-select:none; }
-  #app { position:fixed; inset:0; display:grid; grid-template-columns: 1fr minmax(120px, 34%);
-         grid-template-rows: 1fr auto; padding-top: env(safe-area-inset-top, 0px); }
+  #app { position:fixed; inset:0; display:grid; grid-template-columns: minmax(0, 1fr) minmax(150px, 38%);
+         grid-template-rows: 1fr; padding-top: env(safe-area-inset-top, 0px); }
   #view { position:relative; grid-column:1; grid-row:1; border:2px solid var(--line); overflow:hidden; touch-action:none; }
   #view canvas { display:block; width:100%; height:100%; }
   #props { grid-column:2; grid-row:1; border:2px solid var(--line); border-left:none; background:var(--panel);
-           overflow-y:auto; padding:8px 8px 12px; }
+           overflow-y:auto; overscroll-behavior:contain; -webkit-overflow-scrolling:touch; padding:10px 8px calc(env(safe-area-inset-bottom, 0px) + 16px); }
+  #props h2 { position:sticky; top:-10px; z-index:3; background:var(--panel); padding:8px 0; }
+  .menuGroup { border-top:1px solid rgba(29,39,51,.18); padding:9px 0 3px; }
+  .menuGroup h3 { margin:0 0 7px; font-size:12px; }
+  .menuGroup .seg { display:grid; grid-template-columns:1fr; }
+  .menuGroup .seg button { min-height:36px; text-align:left; }
+  .seg button:disabled { opacity:.42; border-style:dashed; }
+  .hint { font-size:10px; opacity:.68; line-height:1.35; margin:5px 0 8px; }
   #props h2 { margin:0 0 6px; font-size:14px; letter-spacing:.04em; text-transform:uppercase; }
   .prop { margin:0 0 12px; }
   .prop label { display:block; font-size:12px; font-weight:700; margin-bottom:5px; }
@@ -23,9 +30,6 @@
   .sw button.on { border-color:var(--ink); box-shadow:0 0 0 2px #fff inset; transform:scale(1.1); }
   .sw button.none { background:repeating-linear-gradient(45deg,#fff,#fff 4px,#ccc 4px,#ccc 8px); }
   input[type=range] { width:100%; accent-color:var(--accent); }
-  #move { grid-column:1 / span 2; grid-row:2; border:2px solid var(--line); border-top:none; background:var(--panel);
-          padding:8px 10px calc(env(safe-area-inset-bottom, 0px) + 10px); }
-  #move h2 { margin:0 0 6px; font-size:14px; letter-spacing:.04em; text-transform:uppercase; }
   .seg { display:flex; gap:6px; flex-wrap:wrap; }
   .seg button { border-radius:10px; padding:6px 10px; background:#fff; font-weight:700; font-size:12px; color:var(--ink); border:2px solid rgba(29,39,51,.35); }
   .seg button.on { background:var(--accent); color:#fff; border-color:var(--accent); }
@@ -33,16 +37,17 @@
   #tools button { width:58px; height:58px; border-radius:50%; border:2px solid var(--line); background:rgba(255,255,255,.9);
                   font-size:11px; font-weight:700; color:var(--ink); padding:0; }
   #tools button.on { background:var(--accent); border-color:var(--accent); color:#fff; }
-  #btns { display:flex; gap:8px; }
-  #btns button { flex:1; height:52px; border-radius:12px; border:2px solid var(--line); background:#fff;
-                 font-size:16px; font-weight:700; color:var(--ink); }
+  #btns { display:grid; grid-template-columns:1fr; gap:6px; }
+  #btns button { min-height:38px; border-radius:10px; border:2px solid var(--line); background:#fff;
+                 font-size:13px; font-weight:700; color:var(--ink); }
   #btns button.on { background:var(--accent); border-color:var(--accent); color:#fff; }
   #state { position:absolute; left:8px; top:8px; font-size:12px; font-weight:700; text-shadow:0 1px 0 rgba(255,255,255,.7);
            pointer-events:none; }
   #msg { position:fixed; inset:0; z-index:9; display:flex; align-items:center; justify-content:center; text-align:center;
          padding:24px; background:var(--bg); font-size:16px; }
   #msg.err { color:#9b1c1c; }
-  @media (orientation: landscape) { #app { grid-template-columns: 1fr 240px; } }
+  @media (max-width: 420px) { #app { grid-template-columns:minmax(0, 1fr) minmax(142px, 42%); } #tools button { width:48px;height:48px; } }
+  @media (orientation: landscape) { #app { grid-template-columns: 1fr 260px; } }
 </style>
 </head>
 <body>
@@ -51,19 +56,36 @@
   <div id="view"><div id="state">Boşta</div>
     <div id="tools">
       <button data-l="skel" class="on">İskelet</button>
-      <button data-l="body">Beden</button>
-      <button data-l="cloth">Elbise</button>
     </div>
   </div>
-  <div id="props"><h2>Özellikler</h2><div id="propList"></div></div>
-  <div id="move">
+  <aside id="props">
+    <h2>Özellikler</h2><div id="propList"></div>
     <h2>Hareket</h2>
-    <div id="btns">
-      <button data-a="Walk">Yürü</button>
-      <button data-a="Run">Koş</button>
-      <button data-a="Sit">Otur</button>
-    </div>
-  </div>
+    <section class="menuGroup"><h3>Temel hareketler</h3><div id="btns" class="seg">
+      <button data-a="Idle">Boşta</button><button data-a="Walk">Yürü</button>
+      <button data-a="Run">Koş</button><button data-a="Sit">Otur</button>
+    </div></section>
+    <section class="menuGroup"><h3>Yer değiştirme</h3><div class="seg">
+      <button disabled>Geri yürü · Animasyon gerekli</button><button disabled>Yan adım · Animasyon gerekli</button>
+      <button disabled>Hızlı dönüş · Animasyon gerekli</button><button disabled>Yavaş dönüş · Animasyon gerekli</button>
+      <button disabled>Merdiven çık / in · Animasyon gerekli</button>
+    </div></section>
+    <section class="menuGroup"><h3>Seviye ve denge</h3><div class="seg">
+      <button disabled>Zıpla · Animasyon gerekli</button><button disabled>Çömel · Animasyon gerekli</button>
+      <button disabled>Emekle · Animasyon gerekli</button><button disabled>Diz çök · Animasyon gerekli</button>
+      <button disabled>Düş / kalk · Animasyon gerekli</button><button disabled>Denge kur · Animasyon gerekli</button>
+    </div></section>
+    <section class="menuGroup"><h3>Etkileşim ve günlük eylemler</h3><div class="seg">
+      <button disabled>Nesne al / bırak · Animasyon gerekli</button><button disabled>İt / çek · Animasyon gerekli</button>
+      <button disabled>Kapı aç / kapat · Animasyon gerekli</button><button disabled>Otur / ayağa kalk geçişi · Animasyon gerekli</button>
+      <button disabled>Yemek / içmek · Animasyon gerekli</button><button disabled>El sıkışma / selamlama · Animasyon gerekli</button>
+    </div></section>
+    <section class="menuGroup"><h3>Fiziksel tepki</h3><div class="seg">
+      <button disabled>Saldır / savun · Animasyon gerekli</button><button disabled>Darbe al · Animasyon gerekli</button>
+      <button disabled>Sersemle · Animasyon gerekli</button><button disabled>Ölüm / yere düşüş · Animasyon gerekli</button>
+    </div></section>
+    <p class="hint">Kesik çizgili seçenekler menü kapsamındadır; ilgili 3D animasyonlar henüz modele eklenmemiştir.</p>
+  </aside>
 </div>
 
 <script type="importmap">
@@ -127,7 +149,7 @@ const player = new THREE.Group();
 scene.add(player);
 let mixer = null, current = null, modelRoot = null;
 const actions = {};
-const mats = {};            // skin, hair, shirt, jeans, shoe
+const mats = {};            // yalnızca iskelet malzemeleri (bone, teeth)
 const LABEL = { Idle: 'Boşta', Walk: 'Yürüyor', Run: 'Koşuyor', Sit: 'Oturuyor' };
 
 // Otur animasyonu GLB'de yok: kemiklerden kod ile üretiliyor.
@@ -307,29 +329,21 @@ function updateHand(dt) {
   updateJaw(dt);
 }
 
-// katmanlar: İskelet / Beden / Elbise (sol düğmeler)
-// Not: GLB'de çıplak gövde yok; "Beden" = ten/saç + giysi parçaları nötr gri manken olarak.
-// "Elbise" = giysi parçaları gerçek renkleriyle. Gerçek çıplak beden sonraki adım.
-const BONE = ['bone', 'teeth'];                                   // kuru kafa malzemeleri (iskeletin parçası)
-const layers = { skel: true, body: false, cloth: false };
+// Katman: yalnızca iskelet görünürlüğü. Beden ve elbise katmanları arayüzden kaldırıldı.
+const BONE = ['bone', 'teeth'];
+let skeletonVisible = true;
 function applyLayers() {
-  document.querySelectorAll('#tools button').forEach((b) => b.classList.toggle('on', layers[b.dataset.l]));
+  document.querySelectorAll('#tools button').forEach((b) => b.classList.toggle('on', skeletonVisible));
   if (!modelRoot) return;
-  skel.visible = layers.skel;
-  setClothes(layers.cloth);
-  const showCloth = layers.body || layers.cloth;
-  const ghost = layers.skel && (layers.body || layers.cloth);       // iskelet açıkken beden yarı saydam
+  skel.visible = skeletonVisible;
   Object.entries(mats).forEach(([k, m]) => {
-    const isBone = BONE.includes(k);
-    m.visible = isBone ? layers.skel : CLOTH.includes(k) ? showCloth : layers.body;
-    const gh = ghost && !isBone;                                   // iskelet (kuru kafa dahil) her zaman opak
-    m.transparent = gh; m.opacity = gh ? 0.45 : 1; m.depthWrite = !gh; m.needsUpdate = true;
+    if (BONE.includes(k)) m.visible = skeletonVisible;
   });
-  if (layers.skel) updateSkeleton();
+  if (skeletonVisible) updateSkeleton();
 }
-document.querySelectorAll('#tools button').forEach((b) => b.addEventListener('click', () => {
-  layers[b.dataset.l] = !layers[b.dataset.l]; applyLayers();
-}));
+document.querySelector('#tools button').addEventListener('click', () => {
+  skeletonVisible = !skeletonVisible; applyLayers();
+});
 
 new GLTFLoader().load('model.glb', (gltf) => {
   modelRoot = gltf.scene;
@@ -358,46 +372,6 @@ new GLTFLoader().load('model.glb', (gltf) => {
 });
 
 // ---------- özellikler paneli ----------
-const hex = (h) => new THREE.Color(h);
-const PROPS = [
-  { key: 'skin', label: 'Ten', opts: [
-      { c: '#ffffff', e: '#000000', sw: '#b78669' },   // orijinal
-      { c: '#ffffff', e: '#2a1f18', sw: '#e3b99c' },   // açık
-      { c: '#c9a58e', e: '#000000', sw: '#94705a' },
-      { c: '#8a6552', e: '#000000', sw: '#5e3f31' },
-      { c: '#5b4033', e: '#000000', sw: '#3c281f' } ] },
-  { key: 'hair', label: 'Saç', opts: [
-      { c: '#0e0a08', sw: '#0e0a08' }, { c: '#4a3222', sw: '#4a3222' }, { c: '#8a5a2b', sw: '#8a5a2b' },
-      { c: '#d6b25e', sw: '#d6b25e' }, { c: '#a8321e', sw: '#a8321e' }, { c: '#8e949c', sw: '#8e949c' }, { none: true } ] },
-  { key: 'shirt', label: 'Gömlek', opts: ['#eeeef0', '#d9382f', '#2f6fd1', '#2e9e5b', '#f0b429', '#7a4fc9', '#1d2733'].map((c) => ({ c, sw: c })) },
-  { key: 'jeans', label: 'Pantolon', opts: ['#0a0f1c', '#2c4a7a', '#5b6f8f', '#4a3a2c', '#3c3c3c', '#8c8c7a'].map((c) => ({ c, sw: c })) },
-  { key: 'shoe', label: 'Ayakkabı', opts: ['#1b1b1d', '#ffffff', '#d9382f', '#2f6fd1', '#6b4a2e'].map((c) => ({ c, sw: c })) },
-];
-
-function applyOpt(key, o) {
-  const m = mats[key]; if (!m) return;
-  if (o.none) { m.visible = false; return; }
-  m.visible = true;
-  m.color.copy(hex(o.c));
-  if (o.e !== undefined && m.emissive) m.emissive.copy(hex(o.e));
-}
-
-// Baz model (manken): giysi parçaları tek düz gri malzemeye geçer.
-// Not: GLB'de çıplak gövde mesh'i yok (gövde/bacak/ayak sadece giysi parçası olarak var),
-// bu yüzden gizlemek yerine nötr renge çevriliyor.
-const CLOTH = ['shirt', 'jeans', 'shoe'];
-const saved = {};
-function setClothes(on) {
-  CLOTH.forEach((k) => {
-    const m = mats[k]; if (!m) return;
-    if (!saved[k]) saved[k] = { c: m.color.clone(), r: m.roughness };
-    if (on) { m.color.copy(saved[k].c); m.roughness = saved[k].r; }
-    else { m.color.set('#c4c8cd'); m.roughness = 0.95; }
-  });
-}
-
-const SHOW_COLORS = false;   // renk seçimleri en sonda açılacak: true yap
-
 function buildProps() {
   const root = document.getElementById('propList');
   (SHOW_COLORS ? PROPS : []).forEach((p) => {
@@ -458,11 +432,12 @@ function buildProps() {
 // ---------- hareket butonları ----------
 const btns = [...document.querySelectorAll('#btns button')];
 let active = null;
+btns.forEach((b) => b.classList.toggle('on', b.dataset.a === 'Idle'));
 btns.forEach((b) => b.addEventListener('click', () => {
   const a = b.dataset.a;
-  if (active === a) { active = null; play('Idle'); }   // tekrar basınca boşta
+  if (a === 'Idle' || active === a) { active = null; play('Idle'); }
   else { active = a; play(a); }
-  btns.forEach((x) => x.classList.toggle('on', x.dataset.a === active));
+  btns.forEach((x) => x.classList.toggle('on', x.dataset.a === (active || 'Idle')));
 }));
 
 // ---------- kamera: sürükle = döndür, iki parmak = yakınlaştır ----------

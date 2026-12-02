@@ -10,22 +10,19 @@
 
 Tek bir akış:
 
-**İskelet → Beden → Elbise → Animasyon → Dışa aktarma**
+**İskelet → İnsan hareketleri ve özellikleri → Dışa aktarma**
 
 | Katman | Amaç |
 |---|---|
 | **İskelet** | Standart, tek kökenli, retarget'e uygun kemik yapısı |
-| **Beden** | Kıyafetsiz, nötr, gerçekçi oranlı baz gövde (manken); boy, omuz, kol/bacak gibi oran ayarları |
-| **Elbise** | Bedenin üstüne ayrı katmanlar olarak giyilen parçalar (gömlek, pantolon, ayakkabı, ...) |
 | **Animasyon** | Idle, Walk, Run, Sit, Jump, Crouch, Turn, Interact, Hasar, Death |
 | **Çıktı** | Seçimlerle birlikte özelleştirilmiş `.glb` dışa aktarma |
 
 ## Ekran düzeni
 
-- **Sol:** katman düğmeleri (İskelet / Beden / Elbise), bağımsız açılıp kapanır
+- **Sol:** yalnızca İskelet görünürlüğü
 - **Orta:** 3D sahne (sürükle = döndür, iki parmak = yakınlaştır)
-- **Sağ:** Özellikler paneli (Boy, El pozu: Rahat / Yumruk / Açık)
-- **Alt:** Hareket (Yürü, Koş, Otur; tekrar basınca boşta)
+- **Sağ:** dikey kaydırılabilir Özellikler ve Hareket menüsü
 
 ## Model kalite hedefleri (kontrol listesi)
 
@@ -47,7 +44,7 @@ Tek bir akış:
 - [x] Parmak eklemlerinde yumuşak skinning (knuckle / PIP / DIP geçişleri)
 - [x] Ayakkabı burnunda top eğilmesi (ayak parmakları 1. kemiğine yumuşak geçiş)
 - [ ] Vücut eklemlerinde yumuşak skinning (eklemlerde yeterli kenar halkası olan mesh gerekir)
-- [ ] Gerçek, kıyafetsiz baz gövde mesh'i (şu an gövde/bacak/ayak yalnızca giysi parçası)
+- [ ] İskelet dışı karakter mesh'leri (bu sürümde görsel modelden çıkarılacak)
 - [ ] Morph target (yüz ifadeleri)
 - [x] Frustum culling güvenliği
 
@@ -71,13 +68,11 @@ Tek bir akış:
 ## Yol haritası
 
 1. **İskelet** (devam ediyor): kafa, parmaklar, gövde ve kalça tamam; kollar ve bacaklar sırada (aşağıdaki **Sıradakiler**)
-2. **Baz gövde:** kıyafetsiz nötr manken, eklem çevresinde halkalar, yumuşak skinning, T/A pose
-3. **Elbise katmanları:** bedene oturan ayrı parçalar, aç/kapa
-4. **Eksik animasyonlar:** Jump, Crouch, Turn, Interact, Hasar, Death
-5. **Model doğrulama ekranı:** yukarıdaki listeyi uygulama içinde otomatik kontrol et
-6. **Özelleştirme:** beden oranları, renkler, saç ve kıyafet çeşitleri
-7. **Dışa aktarma:** seçimlerle `.glb` kaydet
-8. **Yayın:** ikon, imza, release APK
+2. **Eksik insan hareketleri:** Jump, Crouch, Turn, Interact, Hasar, Death ve günlük eylemler
+3. **İnsan özellikleri:** eklem/poz kontrolleri, yüz ve el hareketleri
+4. **Model doğrulama ekranı:** iskelet ve animasyonları uygulama içinde otomatik kontrol et
+5. **Dışa aktarma:** `.glb` kaydet
+6. **Yayın:** ikon, imza, release APK
 
 ## El ve parmak kemikleri
 
@@ -100,7 +95,7 @@ Hand_R  (aynı, ayna)
 - Doğrulama: Khronos glTF Validator 0 hata; dinlenme pozunda mesh sapması < 1e-6 m; three.js ile bağımsız
   CPU skinning sonuçları birebir aynı; sol/sağ el simetrik.
 
-Modeli yeniden üretmek (Termux'ta repo kökünden):
+Modeli yeniden üretmek (Termux'ta repo kökünden; çıktı otomatik olarak yalnızca kemik mesh'lerini içerir):
 
 ```
 sh tools/build_model.sh     # model_original.glb → Root → parmaklar → ayak parmakları → kuru kafa/çene → gövde → kalça → model.glb
@@ -120,12 +115,10 @@ Foot_R  (aynı, ayna)
 ```
 
 - Toplam 96 kemik (18 vücut + 40 el + 38 ayak). Başparmakta 2 falanks, diğerlerinde 3 (anatomik); `…Tip` ağırlıksız uç kemiğidir.
-- Modelde çıplak ayak yok, ayaklar yalnızca ayakkabı mesh'i. Eklem yerleri bu yüzden mesh'ten okunmaz,
+- Kaynak modelde ayakkabı burnu bulunur; üretim sonunda kıyafet mesh'leri atıldığı için ayak parmak kemikleri iskelet görünümünde ayrı çizilir. Eklem yerleri bu yüzden mesh'ten okunmaz,
   ayakkabı burnuna (z = 0.09..0.21) göre sabit ölçülerle `tools/add_toes.py` içinde tanımlıdır.
-- Skinning: ayakkabının ön kısmı (top çizgisi z ≈ 0.10) iki komsu parmağın **1. kemiğine** yumuşak geçişle bağlıdır
-  (vertex başına en fazla 3 kemik: Foot + 2 parmak). 2./3. falanks mesh'e ağırlık taşımaz (ayakkabı burnu sert kapaktır);
-  çıplak ayak mesh'i gelince parmak başına ağırlık eklenir.
-- Ayakkabının düz yüzleri (6 dörtgen / ayak) eğilebilsin diye 3 kez 1→4 bölünür (ortak orta noktalar, çatlak yok).
+- Kaynak şablonda ayakkabı burnu parmak kemiklerine ağırlık taşır; son uygulama GLB'sinde kıyafet mesh'leri bulunmaz.
+- Kaynak modelin ayakkabı yüzeyleri üretim aşamasında parmak kemiklerine bağlanır; son GLB yalnızca kemik mesh'lerini tutar.
 - Eğilme: kemiğin yerel **X ekseni**; + değer aşağı kıvırır, − değer yukarı kaldırır (iki ayak aynı işaret).
 - Arayüz: sağ panelde **Ayak parmakları** (Rahat / Yukarı / Kıvır) test düğmeleri.
 
@@ -165,7 +158,7 @@ Omurga, kaburga kafesi ve göğüs kemiği gerçek kemik meshi olarak eklendi. *
   (Hips – Spine – Chest – Neck – Head) doğrusal değişir, omurga gövdeyle birlikte kıvrılır ama omur şekli bozulmaz.
   Kaburga, kıkırdak ve göğüs kemiği %100 `Chest`.
 - Mesh ≈ 30,7 bin vertex / 56,9 bin üçgen, `bone` malzemesi (kuru kafayla aynı renk). `tools/add_torso.py` yalnız numpy ister;
-  `add_skull.py`'den **sonra** çalışmalıdır. `--check` bayrağı gövdeyi gömlek şablonuna karşı ölçer (PC'de hızlı, telefonda çok yavaş, varsayılan kapalı).
+  `add_skull.py`'den **sonra** çalışmalıdır. `--check` bayrağı gövde ölçülerini kontrol eder (PC'de hızlı, telefonda çok yavaş, varsayılan kapalı).
 
 ## Kalça kemikleri
 
@@ -204,7 +197,7 @@ Tasarım kararları (3–6 için):
 
 ## Şu anki durum
 
-Mevcut `model.glb` bir **başlangıç şablonu**dur: kafa/eller ten mesh'i, gövde-bacak-ayak giysi parçaları. Çıplak gövde yoktur; **Beden** düğmesi bu yüzden nötr gri manken olarak gösterir. Gerçek baz gövde, iskelet bittikten sonra (Yol haritası 2. madde) üretilecek.
+Bu sürümün hedefi yalnızca iskelet ve anatomik kemik mesh'lerini göstermektir. Beden/elbise katmanı veya kıyafet özelleştirme akışı arayüzde bulunmaz.
 
 ## Proje yapısı
 
