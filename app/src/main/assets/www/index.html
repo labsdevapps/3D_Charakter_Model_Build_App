@@ -180,6 +180,9 @@ const STUB = { Foot_L: [0, 0, 0.2], Foot_R: [0, 0, 0.2] };
 const FINGER_RE = /^(Thumb|Index|Middle|Ring|Pinky)/;     // el parmak kemikleri (poz kodu bunu kullanır)
 const TOE_RE = /^(BigToe|SecondToe|ThirdToe|FourthToe|LittleToe)/;   // ayak parmak kemikleri
 const SMALL_RE = new RegExp(FINGER_RE.source + '|' + TOE_RE.source);   // küçük çizilenler (parmaklar)
+const TORSO_RE = /^(Spine|Chest|Neck)$/;                                // gövde: omurga/kaburga meshi var, çubuk ve küre çizilmez
+const TORSO_LINK_RE = /^(Hips|Spine|Chest|Neck)$/;
+const TORSO_KID_RE = /^(Spine|Chest|Neck|Head)$/;
 const SKULL_RE = /^(Skull|Jaw)/;                                       // kuru kafa kemikleri: kafatası meshi bunları zaten gösterir, çizilmez
 const va = new THREE.Vector3(), vb = new THREE.Vector3(), dv = new THREE.Vector3(), UPV = new THREE.Vector3(0, 1, 0);
 
@@ -194,12 +197,14 @@ function buildSkeleton() {
     const isRoot = bn.name === 'Root';     // zemindeki kök: küçük gri nokta (kemik değil), çubuk çizilmez
     const isFinger = SMALL_RE.test(bn.name);
     const mat = isRoot ? rootMat : boneMat;
+    const hideJoint = TORSO_RE.test(bn.name);
     const jm = new THREE.Mesh(new THREE.SphereGeometry(isRoot ? 0.02 : isFinger ? 0.0075 : 0.03, isFinger ? 8 : 14, isFinger ? 6 : 10), mat);
-    jm.renderOrder = 11; skel.add(jm); joints.push({ bone: bn, mesh: jm });
+    jm.renderOrder = 11; jm.visible = !hideJoint; skel.add(jm); joints.push({ bone: bn, mesh: jm, hidden: hideJoint });
     if (isRoot) return;
     const kids = bn.children.filter((x) => x.isBone && !SKULL_RE.test(x.name));
     const ends = kids.length ? kids.map((k) => ({ b: k })) : (STUB[bn.name] ? [{ stub: new THREE.Vector3(...STUB[bn.name]) }] : []);
     ends.forEach((e) => {
+      if (TORSO_LINK_RE.test(bn.name) && e.b && TORSO_KID_RE.test(e.b.name)) return;   // gövde çubukları: mesh gösteriyor
       const rad = isFinger ? 0.0035 : 0.013;
       const lm = new THREE.Mesh(new THREE.CylinderGeometry(rad, rad, 1, isFinger ? 6 : 8), mat);
       lm.renderOrder = 10; skel.add(lm); links.push({ a: bn, end: e, mesh: lm });
@@ -208,7 +213,7 @@ function buildSkeleton() {
 }
 function updateSkeleton() {
   player.updateMatrixWorld(true);
-  joints.forEach((j) => { j.bone.getWorldPosition(va); j.mesh.position.copy(va); });
+  joints.forEach((j) => { if (j.hidden) return; j.bone.getWorldPosition(va); j.mesh.position.copy(va); });
   links.forEach((l) => {
     l.a.getWorldPosition(va);
     if (l.end.b) l.end.b.getWorldPosition(vb); else vb.copy(l.end.stub).applyMatrix4(l.a.matrixWorld);
