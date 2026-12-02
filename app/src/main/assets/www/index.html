@@ -262,6 +262,7 @@ function play(name) {
 // ---------- iskelet görünümü ----------
 const skel = new THREE.Group(); scene.add(skel);
 const links = [];            // kemik çubukları
+const wires = [];            // gövdeye bağlı görsel çubuklar (kürek kemiği): { fa(), fb(), mesh }
 const joints = [];           // eklem küreleri
 const STUB = { Foot_L: [0, 0, 0.2], Foot_R: [0, 0, 0.2] };
 const FINGER_RE = /^(Thumb|Index|Middle|Ring|Pinky)/;     // el parmak kemikleri (poz kodu bunu kullanır)
@@ -311,6 +312,45 @@ function buildSkeleton() {
     const cm = new THREE.Mesh(new THREE.CylinderGeometry(0.009, 0.009, 1, 8), boneMat);
     cm.renderOrder = 10; skel.add(cm); links.push({ a: neckBone, end: { b: armBone }, mesh: cm });
   });
+  // Kürek kemikleri (görsel): sırtta üçgen çerçeve. Göğüs kemiğine göre sabit ofsetli; animasyonla birlikte hareket eder.
+  // Yön: yüz yönü = çene ucu - kafa (yatay düzlem). Sırt = yüzün tersi.
+  modelRoot.updateMatrixWorld(true);
+  const bByName = (n) => bones.find((b) => b.name === n);
+  const cB = bByName('Chest'), hB = bByName('Head'), jB = bByName('JawTip'), nB = bByName('Neck'), hpB = bByName('Hips');
+  const aL = bByName('UpperArm_L'), aR = bByName('UpperArm_R');
+  if (cB && hB && jB && nB && hpB && aL && aR) {
+    const wp = (b) => b.getWorldPosition(new THREE.Vector3());
+    const up = wp(nB).sub(wp(hpB)).normalize();
+    const fw = wp(jB).sub(wp(hB));
+    fw.addScaledVector(up, -fw.dot(up)).normalize();
+    const lat = wp(aL).sub(wp(aR));
+    lat.addScaledVector(up, -lat.dot(up)).normalize();          // lat: sol omuz yönü
+    const cOrigin = wp(cB);
+    const invM = new THREE.Matrix3().setFromMatrix4(new THREE.Matrix4().copy(cB.matrixWorld).invert());
+    const toLocal = (w) => w.clone().applyMatrix3(invM);
+    // her karede göğüs kemiğinin güncel dönüşümü kullanılır (animasyonla birlikte döner)
+    const toWorldFromChest = (lv, out) => {
+      cB.getWorldPosition(out);
+      const m3 = new THREE.Matrix3().setFromMatrix4(cB.matrixWorld);
+      return out.add(lv.clone().applyMatrix3(m3));
+    };
+    ['L', 'R'].forEach((s) => {
+      const sg = s === 'L' ? 1 : -1;                              // lateral işaret
+      const arm = s === 'L' ? aL : aR;
+      const shoulderOff = wp(arm).sub(cOrigin);
+      const back = fw.clone().multiplyScalar(-1);
+      const A = shoulderOff.clone().addScaledVector(fw, -0.03);                                          // eklem çukuru (omuz)
+      const M = lat.clone().multiplyScalar(-sg * 0.035).addScaledVector(back, 0.10).addScaledVector(up, 0.10); // iç üst köşe
+      const I = lat.clone().multiplyScalar(sg * 0.035).addScaledVector(back, 0.10).addScaledVector(up, -0.13); // alt köşe
+      const P = [toLocal(A), toLocal(M), toLocal(I)];
+      const edges = [[0, 1], [1, 2], [2, 0]];
+      edges.forEach(([i, j]) => {
+        const wm = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.006, 1, 8), boneMat);
+        wm.renderOrder = 10; skel.add(wm);
+        wires.push({ fa: () => toWorldFromChest(P[i], new THREE.Vector3()), fb: () => toWorldFromChest(P[j], new THREE.Vector3()), mesh: wm });
+      });
+    });
+  }
 }
 function updateSkeleton() {
   player.updateMatrixWorld(true);
@@ -323,6 +363,14 @@ function updateSkeleton() {
     l.mesh.position.copy(va).addScaledVector(dv, 0.5);
     l.mesh.quaternion.setFromUnitVectors(UPV, dv.normalize());
     l.mesh.scale.set(1, len, 1);
+  });
+  wires.forEach((w) => {
+    va.copy(w.fa()); vb.copy(w.fb());
+    dv.subVectors(vb, va); const len = dv.length();
+    w.mesh.visible = len > 1e-4; if (len <= 1e-4) return;
+    w.mesh.position.copy(va).addScaledVector(dv, 0.5);
+    w.mesh.quaternion.setFromUnitVectors(UPV, dv.normalize());
+    w.mesh.scale.set(1, len, 1);
   });
 }
 // ---------- el pozu (parmak kemikleri) ----------
