@@ -71,7 +71,7 @@
       <button disabled>Sağa yan yürüme · Animasyon gerekli</button>
       <button disabled>Sola yan yürüme · Animasyon gerekli</button>
       <button disabled>Çapraz yürüme · Animasyon gerekli</button>
-      <button disabled>Yerinde sayma / marş · Animasyon gerekli</button>
+      <button data-a="March">Yerinde sayma / marş</button>
       <button disabled>Parmak ucunda yürüme · Animasyon gerekli</button>
       <button disabled>Topuk üzerinde yürüme · Animasyon gerekli</button>
       <button disabled>Yavaş ve temkinli yürüme · Animasyon gerekli</button>
@@ -99,14 +99,14 @@
       <button disabled>Atlayıp yere iniş · Animasyon gerekli</button>
     </div></section>
     <section class="menuGroup"><h3>Dönüşler ve yön değiştirme</h3><div class="seg">
-      <button disabled>90° sola dönme · Animasyon gerekli</button>
-      <button disabled>90° sağa dönme · Animasyon gerekli</button>
-      <button disabled>180° geri dönme · Animasyon gerekli</button>
-      <button disabled>360° kendi etrafında dönme · Animasyon gerekli</button>
+      <button data-a="Turn90L">90° sola dönme</button>
+      <button data-a="Turn90R">90° sağa dönme</button>
+      <button data-a="Turn180">180° geri dönme</button>
+      <button data-a="Turn360">360° kendi etrafında dönme</button>
       <button disabled>Yürürken sola yönelme · Animasyon gerekli</button>
       <button disabled>Yürürken sağa yönelme · Animasyon gerekli</button>
       <button disabled>Koşarken yön değiştirme · Animasyon gerekli</button>
-      <button disabled>Keskin dönüş / pivot · Animasyon gerekli</button>
+      <button data-a="Pivot">Keskin dönüş / pivot</button>
       <button disabled>Geri geri dönme · Animasyon gerekli</button>
       <button disabled>Durup yön değiştirme · Animasyon gerekli</button>
     </div></section>
@@ -217,7 +217,7 @@ scene.add(player);
 let mixer = null, current = null, modelRoot = null;
 const actions = {};
 const mats = {};            // yalnızca iskelet malzemeleri (bone, teeth)
-const LABEL = { Idle: 'Boşta', Walk: 'Yürüyor', Run: 'Koşuyor', Sit: 'Oturuyor', WalkBack: 'Geri yürüyor', Jump: 'Zıplıyor', Crouch: 'Çömeliyor', Kneel: 'Diz çöküyor', Balance: 'Denge kuruyor', Hit: 'Darbe alıyor', Attack: 'Saldırıyor', Dizzy: 'Sersemliyor' };
+const LABEL = { Idle: 'Boşta', Walk: 'Yürüyor', Run: 'Koşuyor', Sit: 'Oturuyor', WalkBack: 'Geri yürüyor', Jump: 'Zıplıyor', Crouch: 'Çömeliyor', Kneel: 'Diz çöküyor', Balance: 'Denge kuruyor', Hit: 'Darbe alıyor', Attack: 'Saldırıyor', Dizzy: 'Sersemliyor', March: 'Yerinde sayıyor' };
 
 // Otur animasyonu GLB'de yok: kemiklerden kod ile üretiliyor.
 // Model +Z'ye bakıyor; uyluk -X ile öne, baldır +X ile geri döner.
@@ -496,6 +496,10 @@ new GLTFLoader().load('model.glb', (gltf) => {
     }),
   };
   Object.entries(CLIPS).forEach(([n, c]) => { actions[n] = mixer.clipAction(c); });
+  // Yerinde sayma: Yürü klibinin kopyası; hız tanımsız (0) olduğu için zemin kaymıyor
+  const mc = actions.Walk.getClip().clone();
+  mc.name = 'March';
+  actions.March = mixer.clipAction(mc);
   // Geri yürüme: Yürü klibinin kopyası, ters yönde oynatılıyor
   const wb = actions.Walk.getClip().clone();
   wb.name = 'WalkBack';
@@ -581,6 +585,14 @@ let active = null;
 btns.forEach((b) => b.classList.toggle('on', b.dataset.a === 'Idle'));
 btns.forEach((b) => b.addEventListener('click', () => {
   const a = b.dataset.a;
+  if (TURNS[a]) {                                        // dönüş: yerinde, animasyon değiştirmeden
+    if (!turnRad) {
+      const [deg, spd] = TURNS[a];
+      const R = Math.PI / 180;
+      turnRad = deg * R; turnSpeed = spd * R; stateEl.textContent = 'Dönüyor';
+    }
+    return;
+  }
   if (a === 'Idle' || active === a) { active = null; play('Idle'); }
   else { active = a; play(a); }
   btns.forEach((x) => x.classList.toggle('on', x.dataset.a === (active || 'Idle')));
@@ -619,6 +631,8 @@ addEventListener('resize', resize);
 
 // ---------- döngü ----------
 const SPEED = { Walk: 1.6, Run: 4.2, WalkBack: -1.6 };
+let turnRad = 0, turnSpeed = 0;                          // dönüş: kalan açı ve hız (radyan/sn)
+const TURNS = { Turn90L: [90, 180], Turn90R: [-90, 180], Turn180: [180, 120], Turn360: [360, 180], Pivot: [90, 400] };   // [derece, derece/sn]
 const HOLD = new Set(['Sit', 'Crouch', 'Kneel']);        // son pozda kalır
 const ONESHOT = new Set(['Hit', 'Attack']);               // bir kez oynar, sonra Boşta'ya döner
 const clock = new THREE.Clock();
@@ -627,6 +641,11 @@ function tick() {
   const dt = Math.min(clock.getDelta(), 0.05);
   if (mixer) mixer.update(dt);
   updateHand(dt);
+  if (turnRad) {                                         // dönüş: modeli yavaşça döndür
+    const step = Math.sign(turnRad) * Math.min(Math.abs(turnRad), turnSpeed * dt);
+    player.rotation.y += step; turnRad -= step;
+    if (Math.abs(turnRad) < 1e-4) { turnRad = 0; stateEl.textContent = LABEL[current ? current.getClip().name : 'Idle'] || 'Boşta'; }
+  }
   if (skel.visible && modelRoot) updateSkeleton();
 
   const name = current ? current.getClip().name : 'Idle';
