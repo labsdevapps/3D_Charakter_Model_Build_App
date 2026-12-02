@@ -67,7 +67,7 @@
     </div></section>
     <section class="menuGroup"><h3>Yer değiştirme · Yön ve yürüyüş</h3><div class="seg">
       <button disabled>İleri yürüme · Animasyon gerekli</button>
-      <button disabled>Geri yürüme · Animasyon gerekli</button>
+      <button data-a="WalkBack">Geri yürüme</button>
       <button disabled>Sağa yan yürüme · Animasyon gerekli</button>
       <button disabled>Sola yan yürüme · Animasyon gerekli</button>
       <button disabled>Çapraz yürüme · Animasyon gerekli</button>
@@ -217,7 +217,7 @@ scene.add(player);
 let mixer = null, current = null, modelRoot = null;
 const actions = {};
 const mats = {};            // yalnızca iskelet malzemeleri (bone, teeth)
-const LABEL = { Idle: 'Boşta', Walk: 'Yürüyor', Run: 'Koşuyor', Sit: 'Oturuyor' };
+const LABEL = { Idle: 'Boşta', Walk: 'Yürüyor', Run: 'Koşuyor', Sit: 'Oturuyor', WalkBack: 'Geri yürüyor' };
 
 // Otur animasyonu GLB'de yok: kemiklerden kod ile üretiliyor.
 // Model +Z'ye bakıyor; uyluk -X ile öne, baldır +X ile geri döner.
@@ -248,6 +248,7 @@ function play(name) {
   const next = actions[name]; if (!next || current === next) return;
   const prevName = current ? current.getClip().name : null;
   next.reset();
+  if (next.timeScale < 0) next.time = next.getClip().duration;
   if (name === 'Sit') { next.setLoop(THREE.LoopOnce, 1); next.clampWhenFinished = true; }
   else next.setLoop(THREE.LoopRepeat, Infinity);
   next.enabled = true;
@@ -431,6 +432,11 @@ new GLTFLoader().load('model.glb', (gltf) => {
   mixer = new THREE.AnimationMixer(modelRoot);
   gltf.animations.forEach((c) => { actions[c.name] = mixer.clipAction(c); });
   actions.Sit = mixer.clipAction(makeSitClip());
+  // Geri yürüme: Yürü klibinin kopyası, ters yönde oynatılıyor
+  const wb = actions.Walk.getClip().clone();
+  wb.name = 'WalkBack';
+  actions.WalkBack = mixer.clipAction(wb);
+  actions.WalkBack.timeScale = -1;
   play('Idle');
   collectFingers(); setHandPose('relax');
   collectToes(); setFootPose('relax'); collectJaw();
@@ -506,7 +512,7 @@ function buildProps() {
 }
 
 // ---------- hareket butonları ----------
-const btns = [...document.querySelectorAll('#btns button')];
+const btns = [...document.querySelectorAll('button[data-a]')];
 let active = null;
 btns.forEach((b) => b.classList.toggle('on', b.dataset.a === 'Idle'));
 btns.forEach((b) => b.addEventListener('click', () => {
@@ -548,7 +554,7 @@ new ResizeObserver(resize).observe(view);
 addEventListener('resize', resize);
 
 // ---------- döngü ----------
-const SPEED = { Walk: 1.6, Run: 4.2 };
+const SPEED = { Walk: 1.6, Run: 4.2, WalkBack: -1.6 };
 const clock = new THREE.Clock();
 const target = new THREE.Vector3(0, 0.95, 0);
 function tick() {
