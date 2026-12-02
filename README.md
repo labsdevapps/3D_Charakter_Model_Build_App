@@ -143,7 +143,8 @@ Head
 - Mesh: 4 parça (kafatası, üst diş, alt çene, alt diş), `bone` / `teeth` malzemeleriyle; toplam ≈ 56 bin üçgen.
   `tools/make_skull.py` (SDF + marching cubes, scikit-image ister) mesh'i `tools/skull_parts.npz`'ye yazar;
   `tools/add_skull.py` bunu kemiklere bağlar (yalnız numpy ister).
-- Arayüz: sol düğmelerde **Kuru kafa** katmanı (aç/kapa), sağ panelde **Çene** (Kapalı / Açık / Konuş + kaydırıcı).
+- Arayüz: kuru kafa iskeletin parçasıdır, **İskelet** katmanıyla birlikte açılıp kapanır. Tüm kemikler (kafatası, çene, omurga, kol,
+  bacak, el, ayak) aynı kemik rengiyle çizilir. Sağ panelde **Çene** (Kapalı / Açık / Konuş + kaydırıcı).
   Konuş düğmesi sadece çene eklemini test eder (hece ritmiyle açıp kapar), ses senkronu henüz yok.
 
 ## Şu anki durum

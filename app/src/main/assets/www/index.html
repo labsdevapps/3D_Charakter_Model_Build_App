@@ -53,7 +53,6 @@
       <button data-l="skel" class="on">İskelet</button>
       <button data-l="body">Beden</button>
       <button data-l="cloth">Elbise</button>
-      <button data-l="skull" class="on">Kuru kafa</button>
     </div>
   </div>
   <div id="props"><h2>Özellikler</h2><div id="propList"></div></div>
@@ -177,23 +176,28 @@ function play(name) {
 const skel = new THREE.Group(); scene.add(skel);
 const links = [];            // kemik çubukları
 const joints = [];           // eklem küreleri
-const STUB = { Head: [0, 0.14, 0], Foot_L: [0, 0, 0.2], Foot_R: [0, 0, 0.2] };
+const STUB = { Foot_L: [0, 0, 0.2], Foot_R: [0, 0, 0.2] };
 const FINGER_RE = /^(Thumb|Index|Middle|Ring|Pinky)/;     // el parmak kemikleri (poz kodu bunu kullanır)
 const TOE_RE = /^(BigToe|SecondToe|ThirdToe|FourthToe|LittleToe)/;   // ayak parmak kemikleri
-const SMALL_RE = new RegExp(FINGER_RE.source + '|' + TOE_RE.source + '|^(Skull|Jaw)');  // küçük ve turkuaz çizilenler (parmaklar + kafatası/çene)
+const SMALL_RE = new RegExp(FINGER_RE.source + '|' + TOE_RE.source);   // küçük çizilenler (parmaklar)
+const SKULL_RE = /^(Skull|Jaw)/;                                       // kuru kafa kemikleri: kafatası meshi bunları zaten gösterir, çizilmez
 const va = new THREE.Vector3(), vb = new THREE.Vector3(), dv = new THREE.Vector3(), UPV = new THREE.Vector3(0, 1, 0);
 
 function buildSkeleton() {
   const bones = []; modelRoot.traverse((o) => { if (o.isBone) bones.push(o); });
+  // tüm kemikler kuru kafayla aynı kemik rengi ve aynı malzeme tipi: iskelet tek bütün görünür
+  const boneColor = mats.bone ? mats.bone.color.clone() : new THREE.Color(0xe3dcc6);
+  const boneMat = new THREE.MeshStandardMaterial({ color: boneColor, roughness: 0.7, metalness: 0, depthTest: false, transparent: true });
+  const rootMat = new THREE.MeshBasicMaterial({ color: 0x8a929b, depthTest: false, transparent: true });
   bones.forEach((bn) => {
-    const isRoot = bn.name === 'Root';     // zemindeki kök: küçük gri nokta, çubuk çizilmez
+    if (SKULL_RE.test(bn.name)) return;    // Skull / Jaw / JawTip: kafatası meshi zaten orada
+    const isRoot = bn.name === 'Root';     // zemindeki kök: küçük gri nokta (kemik değil), çubuk çizilmez
     const isFinger = SMALL_RE.test(bn.name);
-    const col = isRoot ? 0x8a929b : isFinger ? 0x17a398 : /_[LR]$/.test(bn.name) ? 0x2f6fd1 : 0xe6a417;   // parmaklar turkuaz, kol ve bacaklar mavi, gövde sarı
-    const mat = new THREE.MeshBasicMaterial({ color: col, depthTest: false, transparent: true });
+    const mat = isRoot ? rootMat : boneMat;
     const jm = new THREE.Mesh(new THREE.SphereGeometry(isRoot ? 0.02 : isFinger ? 0.0075 : 0.03, isFinger ? 8 : 14, isFinger ? 6 : 10), mat);
     jm.renderOrder = 11; skel.add(jm); joints.push({ bone: bn, mesh: jm });
     if (isRoot) return;
-    const kids = bn.children.filter((x) => x.isBone);
+    const kids = bn.children.filter((x) => x.isBone && !SKULL_RE.test(x.name));
     const ends = kids.length ? kids.map((k) => ({ b: k })) : (STUB[bn.name] ? [{ stub: new THREE.Vector3(...STUB[bn.name]) }] : []);
     ends.forEach((e) => {
       const rad = isFinger ? 0.0035 : 0.013;
@@ -301,8 +305,8 @@ function updateHand(dt) {
 // katmanlar: İskelet / Beden / Elbise (sol düğmeler)
 // Not: GLB'de çıplak gövde yok; "Beden" = ten/saç + giysi parçaları nötr gri manken olarak.
 // "Elbise" = giysi parçaları gerçek renkleriyle. Gerçek çıplak beden sonraki adım.
-const BONE = ['bone', 'teeth'];                                   // kuru kafa malzemeleri
-const layers = { skel: true, body: false, cloth: false, skull: true };
+const BONE = ['bone', 'teeth'];                                   // kuru kafa malzemeleri (iskeletin parçası)
+const layers = { skel: true, body: false, cloth: false };
 function applyLayers() {
   document.querySelectorAll('#tools button').forEach((b) => b.classList.toggle('on', layers[b.dataset.l]));
   if (!modelRoot) return;
@@ -312,8 +316,8 @@ function applyLayers() {
   const ghost = layers.skel && (layers.body || layers.cloth);       // iskelet açıkken beden yarı saydam
   Object.entries(mats).forEach(([k, m]) => {
     const isBone = BONE.includes(k);
-    m.visible = isBone ? layers.skull : CLOTH.includes(k) ? showCloth : layers.body;
-    const gh = ghost && !isBone;                                   // kuru kafa her zaman opak
+    m.visible = isBone ? layers.skel : CLOTH.includes(k) ? showCloth : layers.body;
+    const gh = ghost && !isBone;                                   // iskelet (kuru kafa dahil) her zaman opak
     m.transparent = gh; m.opacity = gh ? 0.45 : 1; m.depthWrite = !gh; m.needsUpdate = true;
   });
   if (layers.skel) updateSkeleton();
