@@ -32,6 +32,7 @@ Tek bir akış:
 **İskelet ve hiyerarşi**
 - [x] Tek kök kemik (`Root → Hips`)
 - [x] El ve parmak kemikleri: her elde 20 kemik, 3 boğumlu parmaklar (aşağıda)
+- [x] Ayak parmağı kemikleri: her ayakta 19 kemik, 5 parmak (aşağıda)
 - [x] Pivot ayak tabanında, ölçek/rotasyon uygulanmış, +Y yukarı, +Z ileri
 - [ ] Mixamo/Humanoid uyumlu kemik isimleri (retarget için)
 - [ ] T veya A bind pose (şu an kollar aşağı sarkık)
@@ -40,6 +41,7 @@ Tek bir akış:
 **Skinning ve mesh**
 - [x] Vertex başına en fazla 4 kemik etkisi
 - [x] Parmak eklemlerinde yumuşak skinning (knuckle / PIP / DIP geçişleri)
+- [x] Ayakkabı burnunda top eğilmesi (ayak parmakları 1. kemiğine yumuşak geçiş)
 - [ ] Vücut eklemlerinde yumuşak skinning (eklemlerde yeterli kenar halkası olan mesh gerekir)
 - [ ] Gerçek, kıyafetsiz baz gövde mesh'i (şu an gövde/bacak/ayak yalnızca giysi parçası)
 - [ ] Morph target (yüz ifadeleri)
@@ -97,8 +99,30 @@ Hand_R  (aynı, ayna)
 Modeli yeniden üretmek (Termux'ta repo kökünden):
 
 ```
-sh tools/build_model.sh     # model_original.glb → Root kemiği → parmak kemikleri → model.glb
+sh tools/build_model.sh     # model_original.glb → Root kemiği → parmak kemikleri → ayak parmakları → model.glb
 ```
+
+## Ayak parmağı kemikleri
+
+Her ayakta 19 kemik, doğrudan `Foot_L` / `Foot_R` altında (ToeBase yok):
+
+```
+Foot_L
+ ├─ BigToe1_L    → BigToe2_L    → BigToeTip_L                    (MCP → IP → uç)
+ ├─ SecondToe1_L → SecondToe2_L → SecondToe3_L → SecondToeTip_L  (MCP → PIP → DIP → uç)
+ ├─ ThirdToe…_L   FourthToe…_L   LittleToe…_L                    (aynı yapı)
+Foot_R  (aynı, ayna)
+```
+
+- Toplam 96 kemik (18 vücut + 40 el + 38 ayak). Başparmakta 2 falanks, diğerlerinde 3 (anatomik); `…Tip` ağırlıksız uç kemiğidir.
+- Modelde çıplak ayak yok, ayaklar yalnızca ayakkabı mesh'i. Eklem yerleri bu yüzden mesh'ten okunmaz,
+  ayakkabı burnuna (z = 0.09..0.21) göre sabit ölçülerle `tools/add_toes.py` içinde tanımlıdır.
+- Skinning: ayakkabının ön kısmı (top çizgisi z ≈ 0.10) iki komsu parmağın **1. kemiğine** yumuşak geçişle bağlıdır
+  (vertex başına en fazla 3 kemik: Foot + 2 parmak). 2./3. falanks mesh'e ağırlık taşımaz (ayakkabı burnu sert kapaktır);
+  çıplak ayak mesh'i gelince parmak başına ağırlık eklenir.
+- Ayakkabının düz yüzleri (6 dörtgen / ayak) eğilebilsin diye 3 kez 1→4 bölünür (ortak orta noktalar, çatlak yok).
+- Eğilme: kemiğin yerel **X ekseni**; + değer aşağı kıvırır, − değer yukarı kaldırır (iki ayak aynı işaret).
+- Arayüz: sağ panelde **Ayak parmakları** (Rahat / Yukarı / Kıvır) test düğmeleri.
 
 ## Şu anki durum
 
@@ -113,7 +137,8 @@ app/src/main/assets/www/lib/         Gömülü three.js (çevrimdışı)
 app/src/main/java/.../MainActivity   WebView (WebViewAssetLoader)
 tools/fix_model.py                   GLB aracı (tek kök kemik; SMOOTH=1 deneysel)
 tools/add_fingers.py                 GLB aracı (el/parmak kemikleri + skinning)
-tools/build_model.sh                 İkisini sırayla çalıştırır, model.glb üretir
+tools/add_toes.py                    GLB aracı (ayak parmağı kemikleri + ayakkabı skinning)
+tools/build_model.sh                 Üçünü sırayla çalıştırır, model.glb üretir
 tools/model_original.glb             Orijinal şablon model
 .github/workflows/build.yml          Debug APK derleme
 ```
