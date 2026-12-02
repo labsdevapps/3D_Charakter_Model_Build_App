@@ -37,6 +37,13 @@
   #tools button { width:58px; height:58px; border-radius:50%; border:2px solid var(--line); background:rgba(255,255,255,.9);
                   font-size:11px; font-weight:700; color:var(--ink); padding:0; }
   #tools button.on { background:var(--accent); border-color:var(--accent); color:#fff; }
+  #bodyMenu { position:absolute; left:74px; top:34px; z-index:2; background:rgba(255,255,255,.95); border:1px solid var(--line);
+    border-radius:12px; padding:8px 10px; display:flex; flex-direction:column; gap:8px; font-size:13px; }
+  #bodyMenu[hidden] { display:none; }
+  #bodyMenu .bmGroup { display:flex; flex-wrap:wrap; gap:6px; align-items:center; }
+  #bodyMenu .bmGroup span { width:100%; font-weight:600; }
+  #bodyMenu button { padding:6px 10px; border-radius:16px; border:2px solid var(--line); background:#fff; font:inherit; cursor:pointer; }
+  #bodyMenu button.on { background:var(--accent); border-color:var(--accent); color:#fff; }
   #btns { display:grid; grid-template-columns:1fr; gap:6px; }
   #btns button { min-height:38px; border-radius:10px; border:2px solid var(--line); background:#fff;
                  font-size:13px; font-weight:700; color:var(--ink); }
@@ -56,6 +63,11 @@
   <div id="view"><div id="state">Boşta</div>
     <div id="tools">
       <button data-l="skel" class="on">İskelet</button>
+      <button data-l="body">Beden</button>
+    </div>
+    <div id="bodyMenu" hidden>
+      <div class="bmGroup"><span>Vücut tipi</span><button data-w="kilosuz">Kilosuz</button><button data-w="kilolu">Kilolu</button></div>
+      <div class="bmGroup"><span>Cinsiyet</span><button data-g="kadin">Kadın</button><button data-g="erkek">Erkek</button></div>
     </div>
   </div>
   <aside id="props">
@@ -373,6 +385,76 @@ function updateSkeleton() {
     w.mesh.scale.set(1, len, 1);
   });
 }
+// ---------- ikinci katman: beden (prosedürel et) ----------
+// Kemiklere göre et hacimleri: gövde elipsoidleri (göğüs, bel, kalça) ve kol/bacak silindirleri.
+// Kilo ve cinsiyet parametreleri bu hacimlerin boyutunu değiştirir. Kemikle birlikte hareket eder.
+const BODY_STATE = { w: 'kilosuz', g: 'erkek' };
+const BODY_LIMB_R = { UpperArm: [0.046, 0.036], LowerArm: [0.036, 0.027], UpperLeg: [0.08, 0.05], LowerLeg: [0.05, 0.033] };  // [eklem, uç] yarıçap (m)
+const LIMB_BODY_RE = /^(UpperArm|LowerArm|UpperLeg|LowerLeg)_[LR]$/;
+let bodyGrp = null, bodyMat = null, bodyTorso = [], bodyLimbs = [];
+function buildBody() {
+  if (!modelRoot) return;
+  modelRoot.updateMatrixWorld(true);
+  if (bodyGrp) { scene.remove(bodyGrp); bodyGrp.traverse((o) => { if (o.geometry) o.geometry.dispose(); }); }
+  bodyGrp = new THREE.Group(); scene.add(bodyGrp); bodyGrp.visible = bodyVisible;
+  if (!bodyMat) bodyMat = new THREE.MeshStandardMaterial({ color: mats.skin ? mats.skin.color.clone() : new THREE.Color(0xd9a77e), roughness: 0.6, metalness: 0, transparent: true, opacity: 0.45, depthWrite: false });
+  bodyTorso = []; bodyLimbs = [];
+  const bn = {}; modelRoot.traverse((o) => { if (o.isBone) bn[o.name] = o; });
+  const cB = bn.Chest, spB = bn.Spine, hpB = bn.Hips, nB = bn.Neck, hB = bn.Head, jB = bn.JawTip, aL = bn.UpperArm_L, aR = bn.UpperArm_R;
+  if (!(cB && spB && hpB && nB && hB && jB && aL && aR)) return;
+  const wp = (b) => b.getWorldPosition(new THREE.Vector3());
+  const Y = wp(nB).sub(wp(hpB)).normalize();                          // yukarı
+  const latRaw = wp(aL).sub(wp(aR)); latRaw.addScaledVector(Y, -latRaw.dot(Y)).normalize();   // sol omuz yönü
+  const X = latRaw, Z = new THREE.Vector3().crossVectors(X, Y).normalize();
+  const RQ = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(X, Y, Z));
+  const W = BODY_STATE.w === 'kilolu' ? 1.35 : 0.85;                  // genişlik çarpanı
+  const H = BODY_STATE.w === 'kilolu' ? 1.12 : 0.96;                  // yükseklik çarpanı
+  const erkek = BODY_STATE.g === 'erkek';
+  const gChest = erkek ? 1.12 : 0.9, gHip = erkek ? 0.92 : 1.18;      // cinsiyet: erkek omuz geniş, kadın kalça geniş
+  const torsoDefs = [
+    { b: cB, c: wp(cB).addScaledVector(Y, 0.02), r: [0.15 * W * gChest, 0.2 * H, 0.1 * W] },
+    { b: spB, c: wp(spB), r: [0.13 * W, 0.12 * H, 0.09 * W] },
+    { b: hpB, c: wp(hpB), r: [0.17 * W * gHip, 0.09 * H, 0.1 * W] },
+  ];
+  torsoDefs.forEach((d) => {
+    const mesh = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 16), bodyMat);
+    mesh.matrixAutoUpdate = false; mesh.frustumCulled = false; bodyGrp.add(mesh);
+    const Mw = new THREE.Matrix4().compose(d.c, RQ, new THREE.Vector3(d.r[0], d.r[1], d.r[2]));
+    const local = new THREE.Matrix4().copy(d.b.matrixWorld).invert().multiply(Mw);
+    bodyTorso.push({ b: d.b, local, mesh });
+  });
+  const lm = (BODY_STATE.w === 'kilolu' ? 1.3 : 0.85) * (erkek ? 1.05 : 0.95);
+  links.filter((l) => LIMB_BODY_RE.test(l.a.name) && l.end.b).forEach((l) => {
+    const [pr, dr] = BODY_LIMB_R[l.a.name.split('_')[0]];
+    const mesh = new THREE.Mesh(new THREE.CylinderGeometry(dr * lm, pr * lm, 1, 14, 1), bodyMat);
+    mesh.frustumCulled = false; bodyGrp.add(mesh);
+    bodyLimbs.push({ a: l.a, b: l.end.b, mesh });
+  });
+}
+function updateBody() {
+  if (!bodyGrp || !bodyVisible) return;
+  player.updateMatrixWorld(true);
+  bodyTorso.forEach((t) => { t.mesh.matrix.multiplyMatrices(t.b.matrixWorld, t.local); t.mesh.matrixWorld.copy(t.mesh.matrix); });
+  bodyLimbs.forEach((l) => {
+    l.a.getWorldPosition(va); l.b.getWorldPosition(vb);
+    dv.subVectors(vb, va); const len = dv.length();
+    l.mesh.visible = len > 1e-4; if (len <= 1e-4) return;
+    l.mesh.position.copy(va).addScaledVector(dv, 0.5);
+    l.mesh.quaternion.setFromUnitVectors(UPV, dv.normalize());
+    l.mesh.scale.set(1, len, 1);
+  });
+}
+function syncBodyMenu() {
+  document.querySelectorAll('#bodyMenu button').forEach((b) => {
+    const on = (b.dataset.w && b.dataset.w === BODY_STATE.w) || (b.dataset.g && b.dataset.g === BODY_STATE.g);
+    b.classList.toggle('on', !!on);
+  });
+}
+document.querySelectorAll('#bodyMenu button').forEach((b) => b.addEventListener('click', () => {
+  if (b.dataset.w) BODY_STATE.w = b.dataset.w;
+  if (b.dataset.g) BODY_STATE.g = b.dataset.g;
+  buildBody(); syncBodyMenu();
+}));
 // ---------- el pozu (parmak kemikleri) ----------
 // Parmak kemiklerinin bind rotasyonu birimdir; eğilme = kemiğin yerel Z ekseni etrafında dönüş.
 // Sol el −Z, sağ el +Z yönünde bükülür (ayna). Açılar bind pozuna göre (derece):
@@ -457,20 +539,37 @@ function updateHand(dt) {
 }
 
 // Katman: yalnızca iskelet görünürlüğü. Beden ve elbise katmanları arayüzden kaldırıldı.
+// İkinci katman: beden (et). Yalnızca vücut malzemeleri: cilt, göz ve dudak. Elbise, saç ve ayakkabı gösterilmez.
 const BONE = ['bone', 'teeth'];
-let skeletonVisible = true;
+const BODY = ['skin', 'lips', 'sclera', 'iris'];
+let skeletonVisible = true, bodyVisible = false;
 function applyLayers() {
-  document.querySelectorAll('#tools button').forEach((b) => b.classList.toggle('on', skeletonVisible));
+  document.querySelectorAll('#tools button').forEach((b) => {
+    if (b.dataset.l === 'skel') b.classList.toggle('on', skeletonVisible);
+    if (b.dataset.l === 'body') b.classList.toggle('on', bodyVisible);
+  });
   if (!modelRoot) return;
   skel.visible = skeletonVisible;
   Object.entries(mats).forEach(([k, m]) => {
     if (BONE.includes(k)) m.visible = skeletonVisible;
+    if (BODY.includes(k)) {
+      // iskelet açıksa et yarı saydam kalır ki kemikler içinden görünsün
+      m.visible = bodyVisible;
+      m.transparent = skeletonVisible; m.opacity = skeletonVisible ? 0.4 : 1;
+      m.depthWrite = !skeletonVisible; m.needsUpdate = true;
+    }
   });
   if (skeletonVisible) updateSkeleton();
+  if (bodyMat) { bodyMat.transparent = skeletonVisible; bodyMat.opacity = skeletonVisible ? 0.45 : 1; bodyMat.depthWrite = !skeletonVisible; bodyMat.needsUpdate = true; }
+  if (bodyGrp) bodyGrp.visible = bodyVisible;
+  const menu = document.getElementById('bodyMenu'); if (menu) menu.hidden = !bodyVisible;
+  syncBodyMenu();
 }
-document.querySelector('#tools button').addEventListener('click', () => {
-  skeletonVisible = !skeletonVisible; applyLayers();
-});
+document.querySelectorAll('#tools button').forEach((b) => b.addEventListener('click', () => {
+  if (b.dataset.l === 'skel') skeletonVisible = !skeletonVisible;
+  if (b.dataset.l === 'body') bodyVisible = !bodyVisible;
+  applyLayers();
+}));
 
 new GLTFLoader().load('model.glb', (gltf) => {
   modelRoot = gltf.scene;
@@ -754,6 +853,7 @@ new GLTFLoader().load('model.glb', (gltf) => {
   collectFingers(); setHandPose('relax');
   collectToes(); setFootPose('relax'); collectJaw();
   buildSkeleton();
+  buildBody();
   buildProps();
   applyLayers();
   msg.remove();
@@ -950,6 +1050,7 @@ function tick() {
     if (Math.abs(turnRad) < 1e-4) { turnRad = 0; if (!fallDown) stateEl.textContent = LABEL[current ? current.getClip().name : 'Idle'] || 'Boşta'; }
   }
   if (skel.visible && modelRoot) updateSkeleton();
+  if (bodyVisible && modelRoot) updateBody();
 
   const name = current ? current.getClip().name : 'Idle';
   const sp = SPEED[name] || 0, sd = SIDE[name] || 0;
