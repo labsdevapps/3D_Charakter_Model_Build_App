@@ -378,6 +378,9 @@ new GLTFLoader().load('model.glb', (gltf) => {
 });
 
 // ---------- özellikler paneli ----------
+// Bu sürümde renk/ten/saç seçenekleri kapalı; yalnızca iskelet araçları gösterilir.
+const SHOW_COLORS = false;
+const PROPS = [];
 function buildProps() {
   const root = document.getElementById('propList');
   (SHOW_COLORS ? PROPS : []).forEach((p) => {
