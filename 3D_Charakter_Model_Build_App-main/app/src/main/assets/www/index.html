@@ -1,0 +1,500 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>3D Karakter</title>
+<style>
+  :root { --bg:#b9cbdc; --ink:#1d2733; --panel:#f4f6f8; --line:#1d2733; --accent:#e65a28; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin:0; height:100%; overflow:hidden; background:var(--bg); color:var(--ink);
+               font-family: system-ui, sans-serif; user-select:none; -webkit-user-select:none; }
+  #app { position:fixed; inset:0; display:grid; grid-template-columns: minmax(0, 1fr) minmax(150px, 38%);
+         grid-template-rows: 1fr; padding-top: env(safe-area-inset-top, 0px); }
+  #view { position:relative; grid-column:1; grid-row:1; border:2px solid var(--line); overflow:hidden; touch-action:none; }
+  #view canvas { display:block; width:100%; height:100%; }
+  #props { grid-column:2; grid-row:1; border:2px solid var(--line); border-left:none; background:var(--panel);
+           overflow-y:auto; overscroll-behavior:contain; -webkit-overflow-scrolling:touch; padding:10px 8px calc(env(safe-area-inset-bottom, 0px) + 16px); }
+  #props h2 { position:sticky; top:-10px; z-index:3; background:var(--panel); padding:8px 0; }
+  .menuGroup { border-top:1px solid rgba(29,39,51,.18); padding:9px 0 3px; }
+  .menuGroup h3 { margin:0 0 7px; font-size:12px; }
+  .menuGroup .seg { display:grid; grid-template-columns:1fr; }
+  .menuGroup .seg button { min-height:36px; text-align:left; }
+  .seg button:disabled { opacity:.42; border-style:dashed; }
+  .hint { font-size:10px; opacity:.68; line-height:1.35; margin:5px 0 8px; }
+  #props h2 { margin:0 0 6px; font-size:14px; letter-spacing:.04em; text-transform:uppercase; }
+  .prop { margin:0 0 12px; }
+  .prop label { display:block; font-size:12px; font-weight:700; margin-bottom:5px; }
+  .sw { display:flex; flex-wrap:wrap; gap:6px; }
+  .sw button { width:26px; height:26px; border-radius:50%; border:2px solid rgba(29,39,51,.35); padding:0; }
+  .sw button.on { border-color:var(--ink); box-shadow:0 0 0 2px #fff inset; transform:scale(1.1); }
+  .sw button.none { background:repeating-linear-gradient(45deg,#fff,#fff 4px,#ccc 4px,#ccc 8px); }
+  input[type=range] { width:100%; accent-color:var(--accent); }
+  .seg { display:flex; gap:6px; flex-wrap:wrap; }
+  .seg button { border-radius:10px; padding:6px 10px; background:#fff; font-weight:700; font-size:12px; color:var(--ink); border:2px solid rgba(29,39,51,.35); }
+  .seg button.on { background:var(--accent); color:#fff; border-color:var(--accent); }
+  #tools { position:absolute; left:8px; top:34px; z-index:2; display:flex; flex-direction:column; gap:12px; }
+  #tools button { width:58px; height:58px; border-radius:50%; border:2px solid var(--line); background:rgba(255,255,255,.9);
+                  font-size:11px; font-weight:700; color:var(--ink); padding:0; }
+  #tools button.on { background:var(--accent); border-color:var(--accent); color:#fff; }
+  #btns { display:grid; grid-template-columns:1fr; gap:6px; }
+  #btns button { min-height:38px; border-radius:10px; border:2px solid var(--line); background:#fff;
+                 font-size:13px; font-weight:700; color:var(--ink); }
+  #btns button.on { background:var(--accent); border-color:var(--accent); color:#fff; }
+  #state { position:absolute; left:8px; top:8px; font-size:12px; font-weight:700; text-shadow:0 1px 0 rgba(255,255,255,.7);
+           pointer-events:none; }
+  #msg { position:fixed; inset:0; z-index:9; display:flex; align-items:center; justify-content:center; text-align:center;
+         padding:24px; background:var(--bg); font-size:16px; }
+  #msg.err { color:#9b1c1c; }
+  @media (max-width: 420px) { #app { grid-template-columns:minmax(0, 1fr) minmax(142px, 42%); } #tools button { width:48px;height:48px; } }
+  @media (orientation: landscape) { #app { grid-template-columns: 1fr 260px; } }
+</style>
+</head>
+<body>
+<div id="msg">Model yükleniyor…</div>
+<div id="app">
+  <div id="view"><div id="state">Boşta</div>
+    <div id="tools">
+      <button data-l="skel" class="on">İskelet</button>
+    </div>
+  </div>
+  <aside id="props">
+    <h2>Özellikler</h2><div id="propList"></div>
+    <h2>Hareket</h2>
+    <section class="menuGroup"><h3>Temel hareketler</h3><div id="btns" class="seg">
+      <button data-a="Idle">Boşta</button><button data-a="Walk">Yürü</button>
+      <button data-a="Run">Koş</button><button data-a="Sit">Otur</button>
+    </div></section>
+    <section class="menuGroup"><h3>Yer değiştirme</h3><div class="seg">
+      <button disabled>Geri yürü · Animasyon gerekli</button><button disabled>Yan adım · Animasyon gerekli</button>
+      <button disabled>Hızlı dönüş · Animasyon gerekli</button><button disabled>Yavaş dönüş · Animasyon gerekli</button>
+      <button disabled>Merdiven çık / in · Animasyon gerekli</button>
+    </div></section>
+    <section class="menuGroup"><h3>Seviye ve denge</h3><div class="seg">
+      <button disabled>Zıpla · Animasyon gerekli</button><button disabled>Çömel · Animasyon gerekli</button>
+      <button disabled>Emekle · Animasyon gerekli</button><button disabled>Diz çök · Animasyon gerekli</button>
+      <button disabled>Düş / kalk · Animasyon gerekli</button><button disabled>Denge kur · Animasyon gerekli</button>
+    </div></section>
+    <section class="menuGroup"><h3>Etkileşim ve günlük eylemler</h3><div class="seg">
+      <button disabled>Nesne al / bırak · Animasyon gerekli</button><button disabled>İt / çek · Animasyon gerekli</button>
+      <button disabled>Kapı aç / kapat · Animasyon gerekli</button><button disabled>Otur / ayağa kalk geçişi · Animasyon gerekli</button>
+      <button disabled>Yemek / içmek · Animasyon gerekli</button><button disabled>El sıkışma / selamlama · Animasyon gerekli</button>
+    </div></section>
+    <section class="menuGroup"><h3>Fiziksel tepki</h3><div class="seg">
+      <button disabled>Saldır / savun · Animasyon gerekli</button><button disabled>Darbe al · Animasyon gerekli</button>
+      <button disabled>Sersemle · Animasyon gerekli</button><button disabled>Ölüm / yere düşüş · Animasyon gerekli</button>
+    </div></section>
+    <p class="hint">Kesik çizgili seçenekler menü kapsamındadır; ilgili 3D animasyonlar henüz modele eklenmemiştir.</p>
+  </aside>
+</div>
+
+<script type="importmap">
+{ "imports": { "three": "./lib/three.module.js", "three/addons/": "./lib/" } }
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+
+const msg = document.getElementById('msg');
+const view = document.getElementById('view');
+const stateEl = document.getElementById('state');
+
+// ---------- sahne ----------
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+view.prepend(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0xb9cbdc);
+scene.fog = new THREE.Fog(0xb9cbdc, 8, 24);
+const camera = new THREE.PerspectiveCamera(40, 1, 0.1, 100);
+
+scene.add(new THREE.HemisphereLight(0xffffff, 0x8a8f99, 1.1));
+const sun = new THREE.DirectionalLight(0xffffff, 2.0);
+sun.position.set(3, 6, 4);
+sun.castShadow = true;
+sun.shadow.mapSize.set(1024, 1024);
+Object.assign(sun.shadow.camera, { left: -3, right: 3, top: 3, bottom: -3, near: 1, far: 20 });
+sun.shadow.bias = -0.0005;
+scene.add(sun);
+
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(100, 100), new THREE.MeshStandardMaterial({ color: 0xd9dde2, roughness: 1 }));
+ground.rotation.x = -Math.PI / 2;
+ground.receiveShadow = true;
+scene.add(ground);
+
+// yürürken/koşarken yer çizgileri geriye kayar (karakter yerinde durur)
+const grid = new THREE.GridHelper(60, 60, 0x9aa3ad, 0xc3c9d0);
+grid.position.y = 0.002;
+scene.add(grid);
+
+// oturma için tabure
+const stool = new THREE.Group();
+const woodMat = new THREE.MeshStandardMaterial({ color: 0x8a6a4a, roughness: 0.8 });
+const seat = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.05, 0.42), woodMat);
+seat.position.y = 0.43; seat.castShadow = seat.receiveShadow = true;
+stool.add(seat);
+[[-0.17, -0.17], [0.17, -0.17], [-0.17, 0.17], [0.17, 0.17]].forEach(([x, z]) => {
+  const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.41, 8), woodMat);
+  leg.position.set(x, 0.205, z); leg.castShadow = true; stool.add(leg);
+});
+stool.position.set(0, 0, -0.06);
+stool.visible = false;
+scene.add(stool);
+
+// ---------- karakter ----------
+const player = new THREE.Group();
+scene.add(player);
+let mixer = null, current = null, modelRoot = null;
+const actions = {};
+const mats = {};            // yalnızca iskelet malzemeleri (bone, teeth)
+const LABEL = { Idle: 'Boşta', Walk: 'Yürüyor', Run: 'Koşuyor', Sit: 'Oturuyor' };
+
+// Otur animasyonu GLB'de yok: kemiklerden kod ile üretiliyor.
+// Model +Z'ye bakıyor; uyluk -X ile öne, baldır +X ile geri döner.
+function q(x, y, z) { return new THREE.Quaternion().setFromEuler(new THREE.Euler(x, y, z)); }
+function makeSitClip() {
+  const D = Math.PI / 180, T = [0, 0.7];
+  const rot = (bone, a, b) => new THREE.QuaternionKeyframeTrack(bone + '.quaternion', T,
+    [...q(...a).toArray(), ...q(...b).toArray()]);
+  const tracks = [
+    new THREE.VectorKeyframeTrack('Hips.position', T, [0, 0.98, 0, 0, 0.545, 0]),
+    rot('UpperLeg_L', [0, 0, 0], [-90 * D, 0, 0]),
+    rot('UpperLeg_R', [0, 0, 0], [-90 * D, 0, 0]),
+    rot('LowerLeg_L', [0, 0, 0], [90 * D, 0, 0]),
+    rot('LowerLeg_R', [0, 0, 0], [90 * D, 0, 0]),
+    rot('Spine',      [0, 0, 0], [-4 * D, 0, 0]),
+    rot('Chest',      [0, 0, 0], [-4 * D, 0, 0]),
+    rot('Head',       [0, 0, 0], [6 * D, 0, 0]),
+    rot('UpperArm_L', [0, 0, 0], [-30 * D, 0, -6 * D]),
+    rot('UpperArm_R', [0, 0, 0], [-30 * D, 0, 6 * D]),
+    rot('LowerArm_L', [0, 0, 0], [-55 * D, 0, 0]),
+    rot('LowerArm_R', [0, 0, 0], [-55 * D, 0, 0]),
+  ];
+  return new THREE.AnimationClip('Sit', 0.7, tracks);
+}
+
+let stoolTimer = null;
+function play(name) {
+  const next = actions[name]; if (!next || current === next) return;
+  const prevName = current ? current.getClip().name : null;
+  next.reset();
+  if (name === 'Sit') { next.setLoop(THREE.LoopOnce, 1); next.clampWhenFinished = true; }
+  else next.setLoop(THREE.LoopRepeat, Infinity);
+  next.enabled = true;
+  next.play();
+  if (current) current.crossFadeTo(next, 0.3, false);
+  current = next;
+  stateEl.textContent = LABEL[name] || name;
+
+  clearTimeout(stoolTimer);
+  if (name === 'Sit') stool.visible = true;
+  else if (prevName === 'Sit') stoolTimer = setTimeout(() => { stool.visible = false; }, 350);
+}
+
+// ---------- iskelet görünümü ----------
+const skel = new THREE.Group(); scene.add(skel);
+const links = [];            // kemik çubukları
+const joints = [];           // eklem küreleri
+const STUB = { Foot_L: [0, 0, 0.2], Foot_R: [0, 0, 0.2] };
+const FINGER_RE = /^(Thumb|Index|Middle|Ring|Pinky)/;     // el parmak kemikleri (poz kodu bunu kullanır)
+const TOE_RE = /^(BigToe|SecondToe|ThirdToe|FourthToe|LittleToe)/;   // ayak parmak kemikleri
+const SMALL_RE = new RegExp(FINGER_RE.source + '|' + TOE_RE.source);   // küçük çizilenler (parmaklar)
+const TORSO_RE = /^(Hips|Spine|Chest|Neck)$/;                                // gövde ve kalça: omurga/kaburga/pelvis meshi var, çubuk ve küre çizilmez
+const TORSO_LINK_RE = /^(Hips|Spine|Chest|Neck)$/;
+const TORSO_KID_RE = /^(Spine|Chest|Neck|Head|UpperLeg_[LR])$/;
+const SKULL_RE = /^(Skull|Jaw)/;                                       // kuru kafa kemikleri: kafatası meshi bunları zaten gösterir, çizilmez
+const va = new THREE.Vector3(), vb = new THREE.Vector3(), dv = new THREE.Vector3(), UPV = new THREE.Vector3(0, 1, 0);
+
+function buildSkeleton() {
+  const bones = []; modelRoot.traverse((o) => { if (o.isBone) bones.push(o); });
+  // tüm kemikler kuru kafayla aynı kemik rengi ve aynı malzeme tipi: iskelet tek bütün görünür
+  const boneColor = mats.bone ? mats.bone.color.clone() : new THREE.Color(0xe3dcc6);
+  const boneMat = new THREE.MeshStandardMaterial({ color: boneColor, roughness: 0.7, metalness: 0, depthTest: false, transparent: true });
+  const rootMat = new THREE.MeshBasicMaterial({ color: 0x8a929b, depthTest: false, transparent: true });
+  bones.forEach((bn) => {
+    if (SKULL_RE.test(bn.name)) return;    // Skull / Jaw / JawTip: kafatası meshi zaten orada
+    const isRoot = bn.name === 'Root';     // zemindeki kök: küçük gri nokta (kemik değil), çubuk çizilmez
+    const isFinger = SMALL_RE.test(bn.name);
+    const mat = isRoot ? rootMat : boneMat;
+    const hideJoint = TORSO_RE.test(bn.name);
+    const jm = new THREE.Mesh(new THREE.SphereGeometry(isRoot ? 0.02 : isFinger ? 0.0075 : 0.03, isFinger ? 8 : 14, isFinger ? 6 : 10), mat);
+    jm.renderOrder = 11; jm.visible = !hideJoint; skel.add(jm); joints.push({ bone: bn, mesh: jm, hidden: hideJoint });
+    if (isRoot) return;
+    const kids = bn.children.filter((x) => x.isBone && !SKULL_RE.test(x.name));
+    const ends = kids.length ? kids.map((k) => ({ b: k })) : (STUB[bn.name] ? [{ stub: new THREE.Vector3(...STUB[bn.name]) }] : []);
+    ends.forEach((e) => {
+      if (TORSO_LINK_RE.test(bn.name) && e.b && TORSO_KID_RE.test(e.b.name)) return;   // gövde çubukları: mesh gösteriyor
+      const rad = isFinger ? 0.0035 : 0.013;
+      const lm = new THREE.Mesh(new THREE.CylinderGeometry(rad, rad, 1, isFinger ? 6 : 8), mat);
+      lm.renderOrder = 10; skel.add(lm); links.push({ a: bn, end: e, mesh: lm });
+    });
+  });
+}
+function updateSkeleton() {
+  player.updateMatrixWorld(true);
+  joints.forEach((j) => { if (j.hidden) return; j.bone.getWorldPosition(va); j.mesh.position.copy(va); });
+  links.forEach((l) => {
+    l.a.getWorldPosition(va);
+    if (l.end.b) l.end.b.getWorldPosition(vb); else vb.copy(l.end.stub).applyMatrix4(l.a.matrixWorld);
+    dv.subVectors(vb, va); const len = dv.length();
+    l.mesh.visible = len > 1e-4; if (len <= 1e-4) return;
+    l.mesh.position.copy(va).addScaledVector(dv, 0.5);
+    l.mesh.quaternion.setFromUnitVectors(UPV, dv.normalize());
+    l.mesh.scale.set(1, len, 1);
+  });
+}
+// ---------- el pozu (parmak kemikleri) ----------
+// Parmak kemiklerinin bind rotasyonu birimdir; eğilme = kemiğin yerel Z ekseni etrafında dönüş.
+// Sol el −Z, sağ el +Z yönünde bükülür (ayna). Açılar bind pozuna göre (derece):
+//   f = [Boğum1 (MCP), Boğum2 (PIP), Boğum3 (DIP)]   t = [başparmak yaw (Y), Thumb1 bükme, Thumb2, Thumb3]
+// Rahat = bind pozu (meshin kendi hafif kıvrımı); eksi değer parmağı düzleştirir.
+const HAND_POSES = {
+  relax: null,
+  fist: { f: [80, 95, 60], t: [-45, 45, 30, 20] },
+  open: { f: [-10, -50, -35], t: [35, -10, -10, -10] },
+};
+let handTargets = new Map();             // kemik adı -> hedef quaternion
+const fingerBones = [];                  // { bone, name } (uç kemikleri hariç)
+function collectFingers() {
+  modelRoot.traverse((o) => { if (o.isBone && FINGER_RE.test(o.name) && /[123]_[LR]$/.test(o.name)) fingerBones.push(o); });
+}
+function setHandPose(key) {
+  const P = HAND_POSES[key], D = Math.PI / 180;
+  const qz = (a) => new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), a * D);
+  const qy = (a) => new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), a * D);
+  handTargets = new Map();
+  fingerBones.forEach((bn) => {
+    const m = /^(\w+?)([123])_([LR])$/.exec(bn.name); if (!m) return;
+    const k = +m[2], sg = m[3] === 'L' ? -1 : 1;
+    let q = new THREE.Quaternion();                         // birim = bind pozu
+    if (P) {
+      if (m[1] === 'Thumb') q = k === 1 ? qy(sg * P.t[0]).multiply(qz(sg * P.t[1])) : qz(sg * P.t[k]);
+      else q = qz(sg * P.f[k - 1]);
+    }
+    handTargets.set(bn, q);
+  });
+}
+// ---------- ayak pozu (ayak parmak kemikleri) ----------
+// Parmaklar ayağın altında, bind rotasyonu birim. Eğilme = kemiğin yerel X ekseni: + aşağı kıvırır, − yukarı kaldırır.
+// Her iki ayak aynı işareti kullanır. Açılar derece: [Boğum1 (MCP), Boğum2, Boğum3]. Ayakkabı burnu yalnızca Boğum1'e bağlıdır.
+const FOOT_POSES = {
+  relax: null,
+  up: [-40, -10, -5],                      // parmaklar yukarı (topuk basışı / ayak ucu kalkık)
+  curl: [35, 60, 40],                      // parmakları kıvır
+};
+let footTargets = new Map();
+const toeBones = [];
+function collectToes() {
+  modelRoot.traverse((o) => { if (o.isBone && TOE_RE.test(o.name) && /[123]_[LR]$/.test(o.name)) toeBones.push(o); });
+}
+function setFootPose(key) {
+  const P = FOOT_POSES[key], D = Math.PI / 180;
+  footTargets = new Map();
+  toeBones.forEach((bn) => {
+    const k = +/([123])_[LR]$/.exec(bn.name)[1];
+    const q = new THREE.Quaternion();                       // birim = bind pozu
+    if (P) q.setFromAxisAngle(new THREE.Vector3(1, 0, 0), P[k - 1] * D);
+    footTargets.set(bn, q);
+  });
+}
+// ---------- çene (Jaw): konuşma testi ----------
+// Jaw kemiği çene ekleminde (TMJ), açılma = yerel X ekseni, + değer çeneyi açar. Açı derece, bind = 0 (kapalı).
+const JAW_MAX = 25;
+let jawBone = null, jawMode = 'closed', jawTarget = 0, jawAngle = 0, talkT = 0;
+function collectJaw() { jawBone = modelRoot.getObjectByName('Jaw'); }
+function setJaw(mode, deg) {
+  jawMode = mode;
+  if (mode === 'closed') jawTarget = 0;
+  else if (mode === 'open') jawTarget = 20;
+  else if (mode === 'manual') jawTarget = deg;
+}
+function updateJaw(dt) {
+  if (!jawBone) return;
+  if (jawMode === 'talk') {                       // heceler: ~2.5 Hz, her hecenin açıklığı yavaşça değişir
+    talkT += dt;
+    const syl = Math.abs(Math.sin(Math.PI * 2.5 * talkT));
+    const amp = 0.55 + 0.45 * Math.sin(talkT * 4.1 + Math.sin(talkT * 1.7) * 2);
+    jawTarget = JAW_MAX * 0.75 * Math.pow(syl, 0.8) * amp;
+  }
+  jawAngle += (jawTarget - jawAngle) * (1 - Math.exp(-dt * 18));
+  jawBone.quaternion.setFromAxisAngle(new THREE.Vector3(1, 0, 0), jawAngle * Math.PI / 180);
+}
+function updateHand(dt) {
+  const a = 1 - Math.exp(-dt * 12);
+  handTargets.forEach((q, bn) => bn.quaternion.slerp(q, a));
+  footTargets.forEach((q, bn) => bn.quaternion.slerp(q, a));
+  updateJaw(dt);
+}
+
+// Katman: yalnızca iskelet görünürlüğü. Beden ve elbise katmanları arayüzden kaldırıldı.
+const BONE = ['bone', 'teeth'];
+let skeletonVisible = true;
+function applyLayers() {
+  document.querySelectorAll('#tools button').forEach((b) => b.classList.toggle('on', skeletonVisible));
+  if (!modelRoot) return;
+  skel.visible = skeletonVisible;
+  Object.entries(mats).forEach(([k, m]) => {
+    if (BONE.includes(k)) m.visible = skeletonVisible;
+  });
+  if (skeletonVisible) updateSkeleton();
+}
+document.querySelector('#tools button').addEventListener('click', () => {
+  skeletonVisible = !skeletonVisible; applyLayers();
+});
+
+new GLTFLoader().load('model.glb', (gltf) => {
+  modelRoot = gltf.scene;
+  modelRoot.traverse((o) => {
+    if (o.isMesh) {
+      o.castShadow = true; o.frustumCulled = false;
+      const list = Array.isArray(o.material) ? o.material : [o.material];
+      list.forEach((m) => { if (m.name) mats[m.name] = m; });
+    }
+  });
+  player.add(modelRoot);
+  mixer = new THREE.AnimationMixer(modelRoot);
+  gltf.animations.forEach((c) => { actions[c.name] = mixer.clipAction(c); });
+  actions.Sit = mixer.clipAction(makeSitClip());
+  play('Idle');
+  collectFingers(); setHandPose('relax');
+  collectToes(); setFootPose('relax'); collectJaw();
+  buildSkeleton();
+  buildProps();
+  applyLayers();
+  msg.remove();
+}, undefined, (e) => {
+  msg.className = 'err';
+  msg.textContent = 'model.glb yüklenemedi.';
+  console.error(e);
+});
+
+// ---------- özellikler paneli ----------
+function buildProps() {
+  const root = document.getElementById('propList');
+  (SHOW_COLORS ? PROPS : []).forEach((p) => {
+    const wrap = document.createElement('div'); wrap.className = 'prop';
+    wrap.innerHTML = `<label>${p.label}</label>`;
+    const row = document.createElement('div'); row.className = 'sw';
+    p.opts.forEach((o, i) => {
+      const b = document.createElement('button');
+      if (o.none) b.className = 'none'; else b.style.background = o.sw;
+      b.setAttribute('aria-label', p.label + ' ' + (i + 1));
+      if (i === 0) b.classList.add('on');
+      b.addEventListener('click', () => {
+        row.querySelectorAll('button').forEach((x) => x.classList.remove('on'));
+        b.classList.add('on'); applyOpt(p.key, o);
+      });
+      row.appendChild(b);
+    });
+    wrap.appendChild(row); root.appendChild(wrap);
+  });
+  const h = document.createElement('div'); h.className = 'prop';
+  h.innerHTML = '<label>Boy</label><input id="height" type="range" min="0.85" max="1.15" step="0.01" value="1">';
+  root.appendChild(h);
+  h.querySelector('input').addEventListener('input', (e) => { player.scale.setScalar(+e.target.value); });
+
+  const hp = document.createElement('div'); hp.className = 'prop';
+  hp.innerHTML = '<label>El</label><div class="seg"><button data-h="relax" class="on">Rahat</button>' +
+    '<button data-h="fist">Yumruk</button><button data-h="open">Açık</button></div>';
+  root.appendChild(hp);
+  const hb = [...hp.querySelectorAll('button')];
+  hb.forEach((b) => b.addEventListener('click', () => {
+    hb.forEach((x) => x.classList.toggle('on', x === b)); setHandPose(b.dataset.h);
+  }));
+
+  const fp = document.createElement('div'); fp.className = 'prop';
+  fp.innerHTML = '<label>Ayak parmakları</label><div class="seg"><button data-f="relax" class="on">Rahat</button>' +
+    '<button data-f="up">Yukarı</button><button data-f="curl">Kıvır</button></div>';
+  root.appendChild(fp);
+  const fb = [...fp.querySelectorAll('button')];
+  fb.forEach((b) => b.addEventListener('click', () => {
+    fb.forEach((x) => x.classList.toggle('on', x === b)); setFootPose(b.dataset.f);
+  }));
+
+  const jp = document.createElement('div'); jp.className = 'prop';
+  jp.innerHTML = '<label>Çene</label><div class="seg"><button data-j="closed" class="on">Kapalı</button>' +
+    '<button data-j="open">Açık</button><button data-j="talk">Konuş</button></div>' +
+    '<input id="jaw" type="range" min="0" max="' + JAW_MAX + '" step="0.5" value="0" style="margin-top:8px">';
+  root.appendChild(jp);
+  const jb = [...jp.querySelectorAll('button')];
+  jb.forEach((b) => b.addEventListener('click', () => {
+    jb.forEach((x) => x.classList.toggle('on', x === b)); setJaw(b.dataset.j);
+    jp.querySelector('input').value = b.dataset.j === 'open' ? 20 : 0;
+  }));
+  jp.querySelector('input').addEventListener('input', (e) => {
+    jb.forEach((x) => x.classList.remove('on')); setJaw('manual', +e.target.value);
+  });
+}
+
+// ---------- hareket butonları ----------
+const btns = [...document.querySelectorAll('#btns button')];
+let active = null;
+btns.forEach((b) => b.classList.toggle('on', b.dataset.a === 'Idle'));
+btns.forEach((b) => b.addEventListener('click', () => {
+  const a = b.dataset.a;
+  if (a === 'Idle' || active === a) { active = null; play('Idle'); }
+  else { active = a; play(a); }
+  btns.forEach((x) => x.classList.toggle('on', x.dataset.a === (active || 'Idle')));
+}));
+
+// ---------- kamera: sürükle = döndür, iki parmak = yakınlaştır ----------
+let yaw = 0.5, pitch = 0.18, dist = 5.2;
+const ptrs = new Map(); let pinch0 = 0, dist0 = 0;
+const cv = renderer.domElement;
+cv.addEventListener('pointerdown', (e) => {
+  cv.setPointerCapture(e.pointerId); ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (ptrs.size === 2) { const [a, b] = [...ptrs.values()]; pinch0 = Math.hypot(a.x - b.x, a.y - b.y); dist0 = dist; }
+});
+cv.addEventListener('pointermove', (e) => {
+  const p = ptrs.get(e.pointerId); if (!p) return;
+  if (ptrs.size === 1) {
+    yaw -= (e.clientX - p.x) * 0.007;
+    pitch = THREE.MathUtils.clamp(pitch + (e.clientY - p.y) * 0.004, -0.05, 1.1);
+  }
+  p.x = e.clientX; p.y = e.clientY;
+  if (ptrs.size === 2) {
+    const [a, b] = [...ptrs.values()]; const d = Math.hypot(a.x - b.x, a.y - b.y);
+    if (pinch0 > 0) dist = THREE.MathUtils.clamp(dist0 * pinch0 / d, 2.2, 9);
+  }
+});
+const up = (e) => { ptrs.delete(e.pointerId); };
+cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
+cv.addEventListener('wheel', (e) => { dist = THREE.MathUtils.clamp(dist + e.deltaY * 0.004, 2.2, 9); }, { passive: true });
+
+function resize() {
+  const w = view.clientWidth, h = view.clientHeight; if (!w || !h) return;
+  renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix();
+}
+new ResizeObserver(resize).observe(view);
+addEventListener('resize', resize);
+
+// ---------- döngü ----------
+const SPEED = { Walk: 1.6, Run: 4.2 };
+const clock = new THREE.Clock();
+const target = new THREE.Vector3(0, 0.95, 0);
+function tick() {
+  const dt = Math.min(clock.getDelta(), 0.05);
+  if (mixer) mixer.update(dt);
+  updateHand(dt);
+  if (skel.visible && modelRoot) updateSkeleton();
+
+  const name = current ? current.getClip().name : 'Idle';
+  const sp = SPEED[name] || 0;
+  if (sp) { grid.position.z -= sp * dt; grid.position.z = ((grid.position.z % 1) + 1) % 1; }
+
+  camera.position.set(
+    target.x + Math.sin(yaw) * Math.cos(pitch) * dist,
+    target.y + Math.sin(pitch) * dist,
+    target.z + Math.cos(yaw) * Math.cos(pitch) * dist);
+  camera.lookAt(target);
+  renderer.render(scene, camera);
+  requestAnimationFrame(tick);
+}
+resize();
+tick();
+</script>
+</body>
+</html>
