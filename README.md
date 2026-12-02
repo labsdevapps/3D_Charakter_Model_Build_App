@@ -34,6 +34,9 @@ Tek bir akış:
 - [x] El ve parmak kemikleri: her elde 20 kemik, 3 boğumlu parmaklar (aşağıda)
 - [x] Ayak parmağı kemikleri: her ayakta 19 kemik, 5 parmak (aşağıda)
 - [x] Kuru kafa + çene eklemi: `Head → Skull → Jaw → JawTip` (konuşma/çene animasyonu için, aşağıda)
+- [x] Gövde kemikleri: 24 omur, 12 çift kaburga, kıkırdaklar, göğüs kemiği (aşağıda)
+- [x] Kalça kemikleri: sakrum, kuyruk sokumu, iki kalça kemiği (aşağıda)
+- [ ] Kol ve bacak kemikleri gerçek kemik meshi olarak (şu an ince çubuk, bkz. Sıradakiler)
 - [x] Pivot ayak tabanında, ölçek/rotasyon uygulanmış, +Y yukarı, +Z ileri
 - [ ] Mixamo/Humanoid uyumlu kemik isimleri (retarget için)
 - [ ] T veya A bind pose (şu an kollar aşağı sarkık)
@@ -67,7 +70,7 @@ Tek bir akış:
 
 ## Yol haritası
 
-1. **İskelet** ✔ görünür ve animasyonla birlikte test edilebilir
+1. **İskelet** (devam ediyor): kafa, parmaklar, gövde ve kalça tamam; kollar ve bacaklar sırada (aşağıdaki **Sıradakiler**)
 2. **Baz gövde:** kıyafetsiz nötr manken, eklem çevresinde halkalar, yumuşak skinning, T/A pose
 3. **Elbise katmanları:** bedene oturan ayrı parçalar, aç/kapa
 4. **Eksik animasyonlar:** Jump, Crouch, Turn, Interact, Hasar, Death
@@ -100,7 +103,8 @@ Hand_R  (aynı, ayna)
 Modeli yeniden üretmek (Termux'ta repo kökünden):
 
 ```
-sh tools/build_model.sh     # model_original.glb → Root → parmaklar → ayak parmakları → kuru kafa/çene → model.glb
+sh tools/build_model.sh     # model_original.glb → Root → parmaklar → ayak parmakları → kuru kafa/çene → gövde → kalça → model.glb
+                            # (numpy gerekir; Termux: pkg install python-numpy)
 ```
 
 ## Ayak parmağı kemikleri
@@ -147,9 +151,60 @@ Head
   bacak, el, ayak) aynı kemik rengiyle çizilir. Sağ panelde **Çene** (Kapalı / Açık / Konuş + kaydırıcı).
   Konuş düğmesi sadece çene eklemini test eder (hece ritmiyle açıp kapar), ses senkronu henüz yok.
 
+## Gövde kemikleri
+
+Omurga, kaburga kafesi ve göğüs kemiği gerçek kemik meshi olarak eklendi. **Yeni kemik (bone) eklenmedi**: mesh mevcut
+`Hips / Spine / Chest / Neck / Head` kemiklerine skinlenir, böylece Yürü, Koş, Otur animasyonları aynen çalışır.
+
+- **Omurga (24 omur):** C1 atlas (halka + yan kütleler), C2 aksis (gövde + dens), C3–C7, T1–T12, L1–L5. Her omurda gövde, omur kemeri,
+  dikensi çıkıntı ve enine çıkıntılar var; sırt kifozu, boyun ve bel lordozu omurga hattında modellenmiştir.
+- **Kaburgalar (12 çift):** omur başı ve boynundan başlayıp elips yayıyla öne doğru iner. 1–7 kıkırdakla göğüs kemiğine, 8–10 kıkırdakla
+  bir üstteki kıkırdağa (kaburga yayı), 11–12 serbest uçludur.
+- **Göğüs kemiği:** manubrium, gövde ve ksifoid tek levha (loft); öne doğru eğik (z 0.074 … 0.092).
+- **Skinning (sert, yumuşak geçişsiz):** her omur tek parça sert kemiktir; ağırlığı yüksekliğine göre iki komşu kemik arasında
+  (Hips – Spine – Chest – Neck – Head) doğrusal değişir, omurga gövdeyle birlikte kıvrılır ama omur şekli bozulmaz.
+  Kaburga, kıkırdak ve göğüs kemiği %100 `Chest`.
+- Mesh ≈ 30,7 bin vertex / 56,9 bin üçgen, `bone` malzemesi (kuru kafayla aynı renk). `tools/add_torso.py` yalnız numpy ister;
+  `add_skull.py`'den **sonra** çalışmalıdır. `--check` bayrağı gövdeyi gömlek şablonuna karşı ölçer (PC'de hızlı, telefonda çok yavaş, varsayılan kapalı).
+
+## Kalça kemikleri
+
+- **Sakrum + kuyruk sokumu:** L5'in altına oturan üçgen sakrum (yan kanatçıklar ve arkada sakral çıkıntılar) ve kıvrılan koksiks.
+- **Kalça kemikleri (sağ/sol ayna):** iliyum kanadı (kalça çukuruna doğru daralan yelpaze), kalça eklemi çukuru (asetabulum),
+  kasık ve oturma kemikleri, aralarında obturator deliği; ortada kasık birleşimi.
+- Hepsi %100 `Hips` kemiğine bağlı (tek sert parça; bacaklar pelvis çukurunda döner). Çukur merkezi `UpperLeg` ekleminin üstünde (x = ±0.095, y = 0.95).
+- ≈ 5,1 bin vertex / 9,1 bin üçgen. `tools/add_pelvis.py`, `add_torso.py`'den sonra çalışır.
+- Stilize ama tanınır bir pelvis; anatomik birebir değil.
+
+## Arayüzde gövde ve kalça
+
+Gövde ve kalça artık mesh olarak göründüğü için `Hips`, `Spine`, `Chest`, `Neck` kemiklerinin küreleri ve bunları birbirine bağlayan
+çubuklar (ayrıca `Hips → UpperLeg`) çizilmez. Kol, bacak ve parmaklar mesh'e kadar ince çubuk ve küre olarak gösterilir.
+
+## Sıradakiler (iskelet)
+
+Sıra, görünür etkisine göre. Her tur bir zip, Termux'ta test, sonra push.
+
+| # | Adım | İçerik | Durum |
+|---|---|---|---|
+| 1 | Gövde | omurlar, kaburga kafesi, göğüs kemiği | ✅ Tamam |
+| 2 | Kalça | sakrum, kuyruk sokumu, kalça kemikleri | ✅ Tamam |
+| 3 | **Kollar** | köprücük, kürek kemiği, humerus (pazı), radius + ulna (ön kol), bilek kemikleri, el tarağı (metakarpal) | ⏭ Sıradaki |
+| 4 | Bacaklar | femur (uyluk), diz kapağı, tibia + fibula (kaval/baldır), bilek kemikleri, ayak tarağı (metatars) | ⬜ |
+| 5 | Parmaklar | şu anki ince çubukları gerçek falanks kemiklerine çevirmek (el + ayak) | ⬜ |
+| 6 | Son rötuş | kemik uçlarını şişkin eklem başlarına benzetmek, oran ve renk ayarı, gövde oranlarını (kaburga kafesi biraz üçgen duruyor) düzeltmek | ⬜ |
+
+Tasarım kararları (3–6 için):
+
+- Yöntem aynı: kodla şekil üretme (numpy), her kemik `bone` malzemesiyle, mevcut kemiklere skinlenir.
+- Mevcut animasyonlar bozulmasın diye **yeni kemikler eskilerin altına** eklenir (örn. `LowerArm` altında radius/ulna).
+  Radius ve ulna dönüş yönünde birlikte hareket eder.
+- Köprücük ve kürek kemiği `Chest`'e, humerus `UpperArm`'a, ön kol kemikleri `LowerArm`'a, el tarağı `Hand`'e bağlanır.
+- Sonuç stilize ama tanınır bir iskelet olur; çizimdeki anatomik ayrıntıların hepsi birebir olmaz.
+
 ## Şu anki durum
 
-Mevcut `model.glb` bir **başlangıç şablonu**dur: kafa/eller ten mesh'i, gövde-bacak-ayak giysi parçaları. Çıplak gövde yoktur; **Beden** düğmesi bu yüzden nötr gri manken olarak gösterir. Gerçek baz gövde 2. adımda üretilecek.
+Mevcut `model.glb` bir **başlangıç şablonu**dur: kafa/eller ten mesh'i, gövde-bacak-ayak giysi parçaları. Çıplak gövde yoktur; **Beden** düğmesi bu yüzden nötr gri manken olarak gösterir. Gerçek baz gövde, iskelet bittikten sonra (Yol haritası 2. madde) üretilecek.
 
 ## Proje yapısı
 
@@ -162,9 +217,11 @@ tools/fix_model.py                   GLB aracı (tek kök kemik; SMOOTH=1 deneys
 tools/add_fingers.py                 GLB aracı (el/parmak kemikleri + skinning)
 tools/add_toes.py                    GLB aracı (ayak parmağı kemikleri + ayakkabı skinning)
 tools/add_skull.py                    GLB aracı (kuru kafa + çene kemikleri, skull_parts.npz'yi bağlar)
+tools/add_torso.py                   GLB aracı (omurga, kaburga, kıkırdak, göğüs kemiği; mevcut kemiklere skinler)
+tools/add_pelvis.py                  GLB aracı (sakrum, kuyruk sokumu, kalça kemikleri; %100 Hips)
 tools/make_skull.py                  Kuru kafa mesh'ini üretir (isteğe bağlı, scikit-image ister)
 tools/skull_parts.npz                Hazır kuru kafa mesh'i
-tools/build_model.sh                 Dördünü sırayla çalıştırır, model.glb üretir
+tools/build_model.sh                 Hepsini sırayla çalıştırır, model.glb üretir
 tools/model_original.glb             Orijinal şablon model
 .github/workflows/build.yml          Debug APK derleme
 ```
