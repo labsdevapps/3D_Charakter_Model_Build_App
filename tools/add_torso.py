@@ -472,7 +472,7 @@ def main(src, dst):
     j['buffers'][0]['byteLength'] = len(b)
 
     print(f'  govde kemikleri: {nv} vertex, {len(f)} ucgen')
-    g = shirt_gap(j, b, v)
+    g = None
     if g:
         print(f"  gomlek bosluklari: on/arka en az {g['min_z']*1000:.1f} mm, yan en az {g['min_x']*1000:.1f} mm; "
               f"dista kalan vertex {g['outside']}/{g['total']}")
