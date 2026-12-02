@@ -138,9 +138,9 @@
       <button disabled>Kayma sonrası adımla toparlanma · Animasyon gerekli</button>
     </div></section>
     <section class="menuGroup"><h3>Seviye ve denge</h3><div class="seg">
-      <button disabled>Zıpla · Animasyon gerekli</button><button disabled>Çömel · Animasyon gerekli</button>
-      <button disabled>Emekle · Animasyon gerekli</button><button disabled>Diz çök · Animasyon gerekli</button>
-      <button disabled>Düş / kalk · Animasyon gerekli</button><button disabled>Denge kur · Animasyon gerekli</button>
+      <button data-a="Jump">Zıpla</button><button data-a="Crouch">Çömel</button>
+      <button disabled>Emekle · Animasyon gerekli</button><button data-a="Kneel">Diz çök</button>
+      <button disabled>Düş / kalk · Animasyon gerekli</button><button data-a="Balance">Denge kur</button>
     </div></section>
     <section class="menuGroup"><h3>Etkileşim ve günlük eylemler</h3><div class="seg">
       <button disabled>Nesne al / bırak · Animasyon gerekli</button><button disabled>İt / çek · Animasyon gerekli</button>
@@ -148,8 +148,8 @@
       <button disabled>Yemek / içmek · Animasyon gerekli</button><button disabled>El sıkışma / selamlama · Animasyon gerekli</button>
     </div></section>
     <section class="menuGroup"><h3>Fiziksel tepki</h3><div class="seg">
-      <button disabled>Saldır / savun · Animasyon gerekli</button><button disabled>Darbe al · Animasyon gerekli</button>
-      <button disabled>Sersemle · Animasyon gerekli</button><button disabled>Ölüm / yere düşüş · Animasyon gerekli</button>
+      <button data-a="Attack">Saldır / savun</button><button data-a="Hit">Darbe al</button>
+      <button data-a="Dizzy">Sersemle</button><button disabled>Ölüm / yere düşüş · Animasyon gerekli</button>
     </div></section>
     <p class="hint">Yalnızca Boşta, Yürü, Koş ve Otur mevcut modelde etkin animasyonlardır. Diğer seçenekler tam hareket kataloğudur; ilgili 3D animasyon klipleri eklenene kadar devre dışıdır.</p>
   </aside>
@@ -217,7 +217,7 @@ scene.add(player);
 let mixer = null, current = null, modelRoot = null;
 const actions = {};
 const mats = {};            // yalnızca iskelet malzemeleri (bone, teeth)
-const LABEL = { Idle: 'Boşta', Walk: 'Yürüyor', Run: 'Koşuyor', Sit: 'Oturuyor', WalkBack: 'Geri yürüyor' };
+const LABEL = { Idle: 'Boşta', Walk: 'Yürüyor', Run: 'Koşuyor', Sit: 'Oturuyor', WalkBack: 'Geri yürüyor', Jump: 'Zıplıyor', Crouch: 'Çömeliyor', Kneel: 'Diz çöküyor', Balance: 'Denge kuruyor', Hit: 'Darbe alıyor', Attack: 'Saldırıyor', Dizzy: 'Sersemliyor' };
 
 // Otur animasyonu GLB'de yok: kemiklerden kod ile üretiliyor.
 // Model +Z'ye bakıyor; uyluk -X ile öne, baldır +X ile geri döner.
@@ -249,7 +249,7 @@ function play(name) {
   const prevName = current ? current.getClip().name : null;
   next.reset();
   if (next.timeScale < 0) next.time = next.getClip().duration;
-  if (name === 'Sit') { next.setLoop(THREE.LoopOnce, 1); next.clampWhenFinished = true; }
+  if (HOLD.has(name) || ONESHOT.has(name)) { next.setLoop(THREE.LoopOnce, 1); next.clampWhenFinished = true; }
   else next.setLoop(THREE.LoopRepeat, Infinity);
   next.enabled = true;
   next.play();
@@ -430,8 +430,72 @@ new GLTFLoader().load('model.glb', (gltf) => {
   });
   player.add(modelRoot);
   mixer = new THREE.AnimationMixer(modelRoot);
+  mixer.addEventListener('finished', (e) => {
+    if (!ONESHOT.has(e.action.getClip().name)) return;
+    active = null; play('Idle');
+    btns.forEach((x) => x.classList.toggle('on', x.dataset.a === 'Idle'));
+  });
   gltf.animations.forEach((c) => { actions[c.name] = mixer.clipAction(c); });
   actions.Sit = mixer.clipAction(makeSitClip());
+  // Pozlardan klip üretici (açılar derece, [t, x, y, z]). Belirtilmeyen kemikler nötr kalır.
+  const DEG = Math.PI / 180;
+  const POSE_BONES = ['Spine', 'Chest', 'Neck', 'Head', 'UpperArm_L', 'UpperArm_R', 'LowerArm_L', 'LowerArm_R', 'UpperLeg_L', 'UpperLeg_R', 'LowerLeg_L', 'LowerLeg_R'];
+  const H = (d, x = 0, y = 0, z = 0) => [[0, 0, 0, 0], [d, x, y, z]];
+  function makeClip(name, dur, keys, hipY) {
+    const all = {};
+    POSE_BONES.forEach((b) => { all[b] = H(dur); });
+    Object.assign(all, keys);
+    const tracks = Object.entries(all).map(([bone, frames]) => new THREE.QuaternionKeyframeTrack(
+      bone + '.quaternion', frames.map((f) => f[0]),
+      frames.flatMap((f) => q(f[1] * DEG, f[2] * DEG, f[3] * DEG).toArray())));
+    const hy = hipY || [[0, 0.98], [dur, 0.98]];
+    tracks.push(new THREE.VectorKeyframeTrack('Hips.position', hy.map((f) => f[0]), hy.flatMap((f) => [0, f[1], 0])));
+    return new THREE.AnimationClip(name, dur, tracks);
+  }
+  const jUp = [[0, -15, 0, 0], [0.2, -30, 0, 0], [0.5, 0, 0, 0], [0.8, -25, 0, 0], [1.0, -15, 0, 0]];
+  const jLo = [[0, 20, 0, 0], [0.2, 40, 0, 0], [0.5, 5, 0, 0], [0.8, 40, 0, 0], [1.0, 20, 0, 0]];
+  const CLIPS = {
+    Crouch: makeClip('Crouch', 0.6, {
+      UpperLeg_L: H(0.6, -65), UpperLeg_R: H(0.6, -65),
+      LowerLeg_L: H(0.6, 85), LowerLeg_R: H(0.6, 85),
+      Spine: H(0.6, -12), Chest: H(0.6, -6), Head: H(0.6, 8),
+      UpperArm_L: H(0.6, -20, 0, -6), UpperArm_R: H(0.6, -20, 0, 6),
+    }, [[0, 0.98], [0.6, 0.72]]),
+    Kneel: makeClip('Kneel', 0.6, {
+      UpperLeg_L: H(0.6, -10), LowerLeg_L: H(0.6, 85),
+      UpperLeg_R: H(0.6, -80), LowerLeg_R: H(0.6, 60),
+      Spine: H(0.6, -5), Head: H(0.6, 5),
+    }, [[0, 0.98], [0.6, 0.55]]),
+    Jump: makeClip('Jump', 1.0, {
+      UpperLeg_L: jUp, UpperLeg_R: jUp, LowerLeg_L: jLo, LowerLeg_R: jLo,
+      UpperArm_L: [[0, -30, 0, -6], [0.2, -60, 0, -6], [0.5, -150, 0, -10], [0.8, -60, 0, -6], [1.0, -30, 0, -6]],
+      UpperArm_R: [[0, -30, 0, 6], [0.2, -60, 0, 6], [0.5, -150, 0, 10], [0.8, -60, 0, 6], [1.0, -30, 0, 6]],
+    }, [[0, 0.98], [0.2, 0.85], [0.5, 1.12], [0.8, 0.85], [1.0, 0.98]]),
+    Balance: makeClip('Balance', 1.2, {
+      UpperArm_L: [[0, -10, 0, -75], [1.2, -10, 0, -75]],
+      UpperArm_R: [[0, -10, 0, 75], [1.2, -10, 0, 75]],
+      Spine: [[0, 0, 0, -5], [0.6, 0, 0, 5], [1.2, 0, 0, -5]],
+      Head: [[0, 0, 0, 5], [0.6, 0, 0, -5], [1.2, 0, 0, 5]],
+    }),
+    Hit: makeClip('Hit', 0.5, {
+      Spine: [[0, 0, 0, 0], [0.1, 22, 0, 0], [0.5, 0, 0, 0]],
+      Chest: [[0, 0, 0, 0], [0.1, 14, 0, 0], [0.5, 0, 0, 0]],
+      Head: [[0, 0, 0, 0], [0.1, 20, 0, 0], [0.5, 0, 0, 0]],
+      UpperArm_L: [[0, 0, 0, 0], [0.1, -25, 0, 0], [0.5, 0, 0, 0]],
+      UpperArm_R: [[0, 0, 0, 0], [0.1, -25, 0, 0], [0.5, 0, 0, 0]],
+    }),
+    Attack: makeClip('Attack', 0.7, {
+      UpperArm_R: [[0, 0, 0, 0], [0.2, -90, 0, 0], [0.5, -90, 0, 0], [0.7, 0, 0, 0]],
+      LowerArm_R: [[0, 0, 0, 0], [0.2, 0, 0, 0], [0.5, 0, 0, 0], [0.7, 0, 0, 0]],
+      UpperArm_L: [[0, 0, 0, 0], [0.2, -45, 0, -6], [0.5, -45, 0, -6], [0.7, 0, 0, 0]],
+      LowerArm_L: [[0, 0, 0, 0], [0.2, -100, 0, 0], [0.5, -100, 0, 0], [0.7, 0, 0, 0]],
+    }),
+    Dizzy: makeClip('Dizzy', 1.6, {
+      Head: [[0, 8, 0, 12], [0.4, 8, 0, -12], [0.8, 8, 0, 12], [1.2, 8, 0, -12], [1.6, 8, 0, 12]],
+      Spine: [[0, 0, 0, 3], [0.8, 0, 0, -3], [1.6, 0, 0, 3]],
+    }),
+  };
+  Object.entries(CLIPS).forEach(([n, c]) => { actions[n] = mixer.clipAction(c); });
   // Geri yürüme: Yürü klibinin kopyası, ters yönde oynatılıyor
   const wb = actions.Walk.getClip().clone();
   wb.name = 'WalkBack';
@@ -555,6 +619,8 @@ addEventListener('resize', resize);
 
 // ---------- döngü ----------
 const SPEED = { Walk: 1.6, Run: 4.2, WalkBack: -1.6 };
+const HOLD = new Set(['Sit', 'Crouch', 'Kneel']);        // son pozda kalır
+const ONESHOT = new Set(['Hit', 'Attack']);               // bir kez oynar, sonra Boşta'ya döner
 const clock = new THREE.Clock();
 const target = new THREE.Vector3(0, 0.95, 0);
 function tick() {
