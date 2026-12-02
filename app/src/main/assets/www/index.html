@@ -68,8 +68,8 @@
     <section class="menuGroup"><h3>Yer değiştirme · Yön ve yürüyüş</h3><div class="seg">
       <button disabled>İleri yürüme · Animasyon gerekli</button>
       <button data-a="WalkBack">Geri yürüme</button>
-      <button disabled>Sağa yan yürüme · Animasyon gerekli</button>
-      <button disabled>Sola yan yürüme · Animasyon gerekli</button>
+      <button data-a="SideR">Sağa yan yürüme</button>
+      <button data-a="SideL">Sola yan yürüme</button>
       <button disabled>Çapraz yürüme · Animasyon gerekli</button>
       <button data-a="March">Yerinde sayma / marş</button>
       <button disabled>Parmak ucunda yürüme · Animasyon gerekli</button>
@@ -77,7 +77,7 @@
       <button data-a="SlowWalk">Yavaş ve temkinli yürüme</button>
       <button data-a="FastWalk">Hızlı adımlarla yürüme</button>
       <button disabled>Aksayarak yürüme · Animasyon gerekli</button>
-      <button disabled>Paytak / kısa adımlı yürüme · Animasyon gerekli</button>
+      <button data-a="Waddle">Paytak / kısa adımlı yürüme</button>
       <button disabled>Yana karışık adım · Animasyon gerekli</button>
       <button disabled>Çapraz adım · Animasyon gerekli</button>
     </div></section>
@@ -111,8 +111,8 @@
       <button disabled>Durup yön değiştirme · Animasyon gerekli</button>
     </div></section>
     <section class="menuGroup"><h3>Seviye, zemin ve engeller</h3><div class="seg">
-      <button disabled>Çömelerek ilerleme · Animasyon gerekli</button>
-      <button disabled>Yarı çömelerek yürüme · Animasyon gerekli</button>
+      <button data-a="CrouchWalk">Çömelerek ilerleme</button>
+      <button data-a="HalfCrouchWalk">Yarı çömelerek yürüme</button>
       <button disabled>Emekleme · Animasyon gerekli</button>
       <button disabled>Sürünme · Animasyon gerekli</button>
       <button disabled>Dizler üzerinde ilerleme · Animasyon gerekli</button>
@@ -143,9 +143,9 @@
       <button disabled>Düş / kalk · Animasyon gerekli</button><button data-a="Balance">Denge kur</button>
     </div></section>
     <section class="menuGroup"><h3>Etkileşim ve günlük eylemler</h3><div class="seg">
-      <button disabled>Nesne al / bırak · Animasyon gerekli</button><button disabled>İt / çek · Animasyon gerekli</button>
-      <button disabled>Kapı aç / kapat · Animasyon gerekli</button><button data-a="StandUp">Otur / ayağa kalk geçişi</button>
-      <button disabled>Yemek / içmek · Animasyon gerekli</button><button disabled>El sıkışma / selamlama · Animasyon gerekli</button>
+      <button data-a="Reach">Nesne al / bırak</button><button data-a="Push">İt / çek</button>
+      <button data-a="Door">Kapı aç / kapat</button><button data-a="StandUp">Otur / ayağa kalk geçişi</button>
+      <button data-a="Eat">Yemek / içmek</button><button data-a="Greet">El sıkışma / selamlama</button>
     </div></section>
     <section class="menuGroup"><h3>Fiziksel tepki</h3><div class="seg">
       <button data-a="Attack">Saldır / savun</button><button data-a="Hit">Darbe al</button>
@@ -217,7 +217,7 @@ scene.add(player);
 let mixer = null, current = null, modelRoot = null;
 const actions = {};
 const mats = {};            // yalnızca iskelet malzemeleri (bone, teeth)
-const LABEL = { Idle: 'Boşta', Walk: 'Yürüyor', Run: 'Koşuyor', Sit: 'Oturuyor', WalkBack: 'Geri yürüyor', Jump: 'Zıplıyor', Crouch: 'Çömeliyor', Kneel: 'Diz çöküyor', Balance: 'Denge kuruyor', Hit: 'Darbe alıyor', Attack: 'Saldırıyor', Dizzy: 'Sersemliyor', March: 'Yerinde sayıyor', SlowWalk: 'Yavaş yürüyor', FastWalk: 'Hızlı yürüyor', LightRun: 'Hafif koşuyor', Jog: 'Jogging yapıyor', Sprint: 'Sprint atıyor', BackRun: 'Geri koşuyor', StandUp: 'Ayağa kalkıyor' };
+const LABEL = { Idle: 'Boşta', Walk: 'Yürüyor', Run: 'Koşuyor', Sit: 'Oturuyor', WalkBack: 'Geri yürüyor', Jump: 'Zıplıyor', Crouch: 'Çömeliyor', Kneel: 'Diz çöküyor', Balance: 'Denge kuruyor', Hit: 'Darbe alıyor', Attack: 'Saldırıyor', Dizzy: 'Sersemliyor', March: 'Yerinde sayıyor', SlowWalk: 'Yavaş yürüyor', FastWalk: 'Hızlı yürüyor', LightRun: 'Hafif koşuyor', Jog: 'Jogging yapıyor', Sprint: 'Sprint atıyor', BackRun: 'Geri koşuyor', StandUp: 'Ayağa kalkıyor', CrouchWalk: 'Çömelerek ilerliyor', HalfCrouchWalk: 'Yarı çömelmiş yürüyor', Waddle: 'Paytak yürüyor', SideR: 'Sağa yan yürüyor', SideL: 'Sola yan yürüyor', Reach: 'Eşyaya uzanıyor', Greet: 'Selamlaşıyor', Door: 'Kapıyla uğraşıyor', Eat: 'Yiyor', Push: 'İtiyor' };
 
 // Otur animasyonu GLB'de yok: kemiklerden kod ile üretiliyor.
 // Model +Z'ye bakıyor; uyluk -X ile öne, baldır +X ile geri döner.
@@ -509,6 +509,40 @@ new GLTFLoader().load('model.glb', (gltf) => {
   // Ayağa kalkma: Otur klibini ters oynat
   const su = actions.Sit.getClip().clone(); su.name = 'StandUp';
   actions.StandUp = mixer.clipAction(su); actions.StandUp.timeScale = -1;
+  // ---- B grubu ----
+  const DEG2 = Math.PI / 180;
+  const P = (d, x = 0, y = 0, z = 0) => [[0, 0, 0, 0], [d * 0.35, x, y, z], [d * 0.7, x, y, z], [d, 0, 0, 0]];   // tek seferlik poz: uzan, tut, bırak
+  // Yürüyüş klibini bacak açılarıyla büküp kalçayı alçaltarak kopyalar
+  function bentWalk(name, bend, hipScale) {
+    const c = actions.Walk.getClip().clone(); c.name = name;
+    const off = { UpperLeg_L: bend.up, UpperLeg_R: bend.up, LowerLeg_L: bend.lo, LowerLeg_R: bend.lo };
+    c.tracks.forEach((t) => {
+      const bone = t.name.split('.')[0];
+      if (t.name === 'Hips.position') { for (let i = 1; i < t.values.length; i += 3) t.values[i] *= hipScale; }
+      else if (off[bone]) {
+        const o = q(off[bone][0] * DEG2, off[bone][1] * DEG2, off[bone][2] * DEG2);
+        for (let i = 0; i < t.values.length; i += 4) new THREE.Quaternion().fromArray(t.values, i).multiply(o).toArray(t.values, i);
+      }
+    });
+    return c;
+  }
+  const side = (n, s) => makeClip(n, 1.0, {
+    UpperLeg_L: [[0, 0, 0, 0], [0.25, 0, 0, 15 * s], [0.5, 0, 0, 0], [0.75, 0, 0, 0], [1.0, 0, 0, 0]],
+    UpperLeg_R: [[0, 0, 0, 0], [0.25, 0, 0, 0], [0.5, 0, 0, 0], [0.75, 0, 0, 15 * s], [1.0, 0, 0, 0]],
+    Spine: [[0, 0, 0, 2 * s], [0.5, 0, 0, -2 * s], [1.0, 0, 0, 2 * s]],
+  });
+  const EXTRA = {
+    SideR: side('SideR', 1), SideL: side('SideL', -1),
+    CrouchWalk: bentWalk('CrouchWalk', { up: [-35, 0, 0], lo: [45, 0, 0] }, 0.78),
+    HalfCrouchWalk: bentWalk('HalfCrouchWalk', { up: [-15, 0, 0], lo: [20, 0, 0] }, 0.9),
+    Waddle: bentWalk('Waddle', { up: [0, 0, -8], lo: [0, 0, 0] }, 0.95),
+    Reach: makeClip('Reach', 1.6, { Spine: P(1.6, 22), Chest: P(1.6, 10), Head: P(1.6, 12), UpperArm_R: P(1.6, -60), LowerArm_R: P(1.6, -20) }),
+    Greet: makeClip('Greet', 1.6, { UpperArm_R: P(1.6, -60, 0, 20), LowerArm_R: P(1.6, -60) }),
+    Door: makeClip('Door', 1.6, { UpperArm_R: P(1.6, -75), LowerArm_R: P(1.6, -40) }),
+    Eat: makeClip('Eat', 1.6, { UpperArm_R: P(1.6, -70), LowerArm_R: P(1.6, -110), Head: P(1.6, 10) }),
+    Push: makeClip('Push', 1.6, { UpperArm_L: P(1.6, -80), UpperArm_R: P(1.6, -80), LowerArm_L: P(1.6, -10), LowerArm_R: P(1.6, -10), Spine: P(1.6, -10) }),
+  };
+  Object.entries(EXTRA).forEach(([n, c]) => { actions[n] = mixer.clipAction(c); });
   // Geri yürüme: Yürü klibinin kopyası, ters yönde oynatılıyor
   const wb = actions.Walk.getClip().clone();
   wb.name = 'WalkBack';
@@ -640,11 +674,12 @@ new ResizeObserver(resize).observe(view);
 addEventListener('resize', resize);
 
 // ---------- döngü ----------
-const SPEED = { Walk: 1.6, Run: 4.2, WalkBack: -1.6, SlowWalk: 0.96, FastWalk: 2.24, LightRun: 2.94, Jog: 3.57, Sprint: 5.46, BackRun: -4.2 };
+const SPEED = { Walk: 1.6, Run: 4.2, WalkBack: -1.6, SlowWalk: 0.96, FastWalk: 2.24, LightRun: 2.94, Jog: 3.57, Sprint: 5.46, BackRun: -4.2, CrouchWalk: 0.96, HalfCrouchWalk: 1.4, Waddle: 1.2 };
+const SIDE = { SideR: 1.2, SideL: -1.2 };                 // yan yürüme: zemin yatay kayar
 let turnRad = 0, turnSpeed = 0;                          // dönüş: kalan açı ve hız (radyan/sn)
 const TURNS = { Turn90L: [90, 180], Turn90R: [-90, 180], Turn180: [180, 120], Turn360: [360, 180], Pivot: [90, 400], Turn45L: [45, 120], Turn45R: [-45, 120], RunTurn: [60, 240] };   // [derece, derece/sn]
 const HOLD = new Set(['Sit', 'Crouch', 'Kneel']);        // son pozda kalır
-const ONESHOT = new Set(['Hit', 'Attack', 'StandUp']);               // bir kez oynar, sonra Boşta'ya döner
+const ONESHOT = new Set(['Hit', 'Attack', 'StandUp', 'Reach', 'Greet', 'Door', 'Eat', 'Push']);               // bir kez oynar, sonra Boşta'ya döner
 const clock = new THREE.Clock();
 const target = new THREE.Vector3(0, 0.95, 0);
 function tick() {
@@ -661,6 +696,8 @@ function tick() {
   const name = current ? current.getClip().name : 'Idle';
   const sp = SPEED[name] || 0;
   if (sp) { grid.position.z -= sp * dt; grid.position.z = ((grid.position.z % 1) + 1) % 1; }
+  const sd = SIDE[name] || 0;
+  if (sd) { grid.position.x += sd * dt; grid.position.x = ((grid.position.x % 1) + 1) % 1; }
 
   camera.position.set(
     target.x + Math.sin(yaw) * Math.cos(pitch) * dist,
