@@ -640,9 +640,12 @@ new GLTFLoader().load('model.glb', (gltf) => {
   };
   const crawlOps = { UpperLeg_L: { rot: [-80, 0, 0] }, UpperLeg_R: { rot: [-80, 0, 0] }, LowerLeg_L: { rot: [100, 0, 0] }, LowerLeg_R: { rot: [100, 0, 0] }, Spine: { rot: [-70, 0, 0] }, UpperArm_L: { rot: [-80, 0, 0] }, UpperArm_R: { rot: [-80, 0, 0] } };
   low('Crawl', crawlOps, 0.6, 0.45);
-  low('Prone', crawlOps, 0.4, 0.3);
+  // Sürünme: karın üstü, gövde neredeyse yatay, kollar öne uzanmış, bacaklar arkaya düz
+  const proneOps = { Spine: { rot: [-85, 0, 0] }, Chest: { rot: [-5, 0, 0] }, UpperArm_L: { rot: [-85, 0, 0] }, UpperArm_R: { rot: [-85, 0, 0] }, UpperLeg_L: { rot: [10, 0, 0] }, UpperLeg_R: { rot: [10, 0, 0] }, LowerLeg_L: { rot: [0, 0, 0] }, LowerLeg_R: { rot: [0, 0, 0] } };
+  low('Prone', proneOps, 0.4, 0.3);
   low('KneelWalk', { UpperLeg_L: { rot: [-90, 0, 0] }, LowerLeg_L: { rot: [90, 0, 0] }, UpperLeg_R: { rot: [-20, 0, 0] }, LowerLeg_R: { rot: [20, 0, 0] } }, 0.8, 0.55);
-  low('StairUp', { UpperLeg_L: { rot: [-35, 0, 0] }, UpperLeg_R: { rot: [-35, 0, 0] }, LowerLeg_L: { rot: [25, 0, 0] }, LowerLeg_R: { rot: [25, 0, 0] } }, 0.9, 1);
+  // Merdiven çıkarken gövde öne eğilir (-), inerken geriye (+)
+  low('StairUp', { Spine: { rot: [-8, 0, 0] }, UpperLeg_L: { rot: [-35, 0, 0] }, UpperLeg_R: { rot: [-35, 0, 0] }, LowerLeg_L: { rot: [25, 0, 0] }, LowerLeg_R: { rot: [25, 0, 0] } }, 0.9, 1);
   low('StairDown', { Spine: { rot: [10, 0, 0] } }, 0.9, 1);
   low('SlopeUp', { Spine: { rot: [-8, 0, 0] } }, 1, 1);
   low('SlopeDown', { Spine: { rot: [8, 0, 0] } }, 1, 1);
