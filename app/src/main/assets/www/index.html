@@ -649,14 +649,15 @@ new GLTFLoader().load('model.glb', (gltf) => {
     UpperLeg_L: HOLD_POSE(0), UpperLeg_R: HOLD_POSE(0),
     LowerLeg_L: HOLD_POSE(90), LowerLeg_R: HOLD_POSE(90),
   }, [[0, 0.5], [1.6, 0.5]]));
-  // Sürünme: karın üstü. Gövde öne 90° yatırılır (tick içinde), kollar öne uzanır, bacaklar düz arkaya uzanır.
-  // Sabit poz: tüm kare değerleri aynı (interpolasyon yok). Açılar derece, [x, y, z].
+  // Sürünme (çaprazlama): faz A (0–0.8 sn) sağ kol öne + sol bacak itiş; faz B (0.8–1.6 sn) sol kol öne + sağ bacak itiş.
+  // Tüm kareler [t, x, y, z] derece. Gövde tum (tilt) ile yüzüstü tutulur.
+  const CYC = (A, B) => [[0, ...A], [0.8, ...B], [1.6, ...A]];
   actions.Prone = mixer.clipAction(makeClip('Prone', 1.6, {
-    Spine: HOLD_POSE(), Chest: HOLD_POSE(), Head: HOLD_POSE(),
-    UpperArm_L: HOLD_POSE(180), UpperArm_R: HOLD_POSE(180),
-    LowerArm_L: HOLD_POSE(), LowerArm_R: HOLD_POSE(),
-    UpperLeg_L: HOLD_POSE(), UpperLeg_R: HOLD_POSE(),
-    LowerLeg_L: HOLD_POSE(), LowerLeg_R: HOLD_POSE(),
+    Spine: CYC([0,0,0], [0,0,0]), Chest: CYC([0,0,0], [0,0,0]), Head: CYC([0,0,0], [0,0,0]),
+    UpperArm_R: CYC([180,0,0], [0,0,0]), LowerArm_R: CYC([0,0,0], [0,0,0]),
+    UpperArm_L: CYC([0,0,0], [180,0,0]), LowerArm_L: CYC([0,0,0], [0,0,0]),
+    UpperLeg_L: CYC([0,0,0], [0,0,0]),   LowerLeg_L: CYC([0,0,0], [60,0,0]),
+    UpperLeg_R: CYC([0,0,0], [0,0,0]),   LowerLeg_R: CYC([60,0,0], [0,0,0]),
   }, [[0, 0.98], [1.6, 0.98]]));
   low('KneelWalk', { UpperLeg_L: { rot: [-90, 0, 0] }, LowerLeg_L: { rot: [90, 0, 0] }, UpperLeg_R: { rot: [-20, 0, 0] }, LowerLeg_R: { rot: [20, 0, 0] } }, 0.8, 0.55);
   // Merdiven çıkarken gövde öne eğilir (-), inerken geriye (+)
