@@ -66,7 +66,6 @@
       <button data-a="Run">Koş</button><button data-a="Sit">Otur</button>
     </div></section>
     <section class="menuGroup"><h3>Yer değiştirme · Yön ve yürüyüş</h3><div class="seg">
-      <button data-a="Walk">İleri yürüme</button>
       <button data-a="WalkBack">Geri yürüme</button>
       <button data-a="SideR">Sağa yan yürüme</button>
       <button data-a="SideL">Sola yan yürüme</button>
@@ -107,7 +106,6 @@
       <button data-a="Turn45R">Yürürken sağa yönelme</button>
       <button data-a="RunTurn">Koşarken yön değiştirme</button>
       <button data-a="Pivot">Keskin dönüş / pivot</button>
-      <button data-a="Turn180">Geri geri dönme</button>
       <button data-a="StandTurn">Durup yön değiştirme</button>
     </div></section>
     <section class="menuGroup"><h3>Seviye, zemin ve engeller</h3><div class="seg">
@@ -138,8 +136,7 @@
       <button data-a="Slip">Kayma sonrası adımla toparlanma</button>
     </div></section>
     <section class="menuGroup"><h3>Seviye ve denge</h3><div class="seg">
-      <button data-a="Jump">Zıpla</button><button data-a="Crouch">Çömel</button>
-      <button data-a="Crawl">Emekle</button><button data-a="Kneel">Diz çök</button>
+      <button data-a="Crouch">Çömel</button><button data-a="Kneel">Diz çök</button>
       <button data-a="Fall">Düş / kalk</button><button data-a="Balance">Denge kur</button>
     </div></section>
     <section class="menuGroup"><h3>Etkileşim ve günlük eylemler</h3><div class="seg">
@@ -151,7 +148,7 @@
       <button data-a="Attack">Saldır / savun</button><button data-a="Hit">Darbe al</button>
       <button data-a="Dizzy">Sersemle</button><button data-a="Death">Ölüm / yere düşüş</button>
     </div></section>
-    <p class="hint">Yalnızca Boşta, Yürü, Koş ve Otur mevcut modelde etkin animasyonlardır. Diğer seçenekler tam hareket kataloğudur; ilgili 3D animasyon klipleri eklenene kadar devre dışıdır.</p>
+    <p class="hint">Hareketler yaklaşık pozlarla çalışır. Merdiven, yokuş ve engel hareketleri sahnede merdiven, yokuş ya da engel olmadığı için şimdilik yalnızca duruşu ve yürüyüş biçimini değiştirir.</p>
   </aside>
 </div>
 
@@ -750,22 +747,43 @@ function buildProps() {
 const btns = [...document.querySelectorAll('button[data-a]')];
 let active = null;
 btns.forEach((b) => b.classList.toggle('on', b.dataset.a === 'Idle'));
+const setOn = (a) => btns.forEach((x) => x.classList.toggle('on', x.dataset.a === a));
+const showState = () => { stateEl.textContent = LABEL[current ? current.getClip().name : 'Idle'] || 'Boşta'; };
+let fxTimers = [];                                       // Düş / Yuvarlan / Ölüm zamanlayıcıları
+const clearFx = () => { fxTimers.forEach(clearTimeout); fxTimers = []; };
+const later = (fn, ms) => { fxTimers.push(setTimeout(fn, ms)); };
+const standFromFall = () => { fallDown = false; tumTarget = 0; tumSpeed = 3; };
+const lieDown = (spd) => { fallDown = true; tumTarget = -Math.PI / 2; tumSpeed = spd; active = null; play('Idle'); };
+const recover = () => { standFromFall(); showState(); setOn(active || 'Idle'); };
 btns.forEach((b) => b.addEventListener('click', () => {
   const a = b.dataset.a;
-  clearTimeout(seqTimer);                                // yeni tıklama varsa bekleyen dizi iptal
-  if (a === 'Roll') { tumTarget = player.rotation.x + 2 * Math.PI; tumSpeed = 6; return; }
-  if (a === 'Death') { fallDown = !fallDown; tumTarget = fallDown ? -Math.PI / 2 : 0; tumSpeed = 3; return; }
-  if (a === 'Fall') {
-    fallDown = true; tumTarget = -Math.PI / 2; tumSpeed = 4;
-    setTimeout(() => { fallDown = false; tumTarget = 0; tumSpeed = 3; }, 2000);
+  if (!TURNS[a]) clearTimeout(seqTimer);                 // dönüş, bekleyen diziyi iptal etmez
+  if (a === 'Death') {                                   // ölüm: aç/kapa
+    clearFx();
+    if (fallDown) { recover(); }
+    else { lieDown(3); stateEl.textContent = 'Yere düştü'; setOn('Death'); }
     return;
   }
+  if (a === 'Fall') {                                    // düş, 2 sn sonra kalk
+    clearFx(); lieDown(4); stateEl.textContent = 'Düşüyor'; setOn('Fall');
+    later(recover, 2000);
+    return;
+  }
+  if (a === 'Roll') {                                    // yere yat, gövde ekseninde bir tur dön, kalk
+    clearFx(); lieDown(5); stateEl.textContent = 'Yuvarlanıyor'; setOn('Roll');
+    later(() => { if (!turnRad) { turnRad = 2 * Math.PI; turnSpeed = 6; } }, 450);
+    later(recover, 2100);
+    return;
+  }
+  if (fallDown) { clearFx(); standFromFall(); }          // yerdeyken başka hareket seçilirse önce kalk
   if (SEQ[a]) {
     active = null; runSeq(SEQ[a]);
-    btns.forEach((x) => x.classList.toggle('on', x.dataset.a === 'Idle'));
+    setOn('Idle');
     return;
   }
-  if (a === 'StandUp' && (!current || current.getClip().name !== 'Sit')) return;   // oturmadan kalkılmaz
+  if (a === 'StandUp' && (!current || current.getClip().name !== 'Sit')) {   // oturmadan kalkılmaz
+    stateEl.textContent = 'Önce otur'; later(showState, 1200); return;
+  }
   if (TURNS[a]) {                                        // dönüş: yerinde, animasyon değiştirmeden
     if (!turnRad) {
       const [deg, spd] = TURNS[a];
@@ -776,7 +794,7 @@ btns.forEach((b) => b.addEventListener('click', () => {
   }
   if (a === 'Idle' || active === a) { active = null; play('Idle'); }
   else { active = a; play(a); }
-  btns.forEach((x) => x.classList.toggle('on', x.dataset.a === (active || 'Idle')));
+  setOn(active || 'Idle');
 }));
 
 // ---------- kamera: sürükle = döndür, iki parmak = yakınlaştır ----------
@@ -832,8 +850,10 @@ const SEQ = {
   Slip: [['Balance', 600], ['Walk', 400], ['Idle', 0]],
 };
 function runSeq(list, i = 0) {
-  play(list[i][0]);
+  const nm = list[i][0];
+  play(nm);
   if (i + 1 < list.length) seqTimer = setTimeout(runSeq, list[i][1], list, i + 1);
+  else { active = nm === 'Idle' ? null : nm; setOn(active || 'Idle'); }   // dizi bitince buton gerçek duruma uyar
 }   // [derece, derece/sn]
 const HOLD = new Set(['Sit', 'Crouch', 'Kneel']);        // son pozda kalır
 const ONESHOT = new Set(['Hit', 'Attack', 'StandUp', 'Reach', 'Greet', 'Door', 'Eat', 'Push', 'FwdJump', 'LongJump', 'Hurdle', 'LandJump', 'StepOver', 'Climb']);               // bir kez oynar, sonra Boşta'ya döner
@@ -846,16 +866,20 @@ function tick() {
   if (turnRad) {                                         // dönüş: modeli yavaşça döndür
     const step = Math.sign(turnRad) * Math.min(Math.abs(turnRad), turnSpeed * dt);
     player.rotation.y += step; turnRad -= step;
-    if (Math.abs(turnRad) < 1e-4) { turnRad = 0; stateEl.textContent = LABEL[current ? current.getClip().name : 'Idle'] || 'Boşta'; }
+    if (Math.abs(turnRad) < 1e-4) { turnRad = 0; if (!fallDown) stateEl.textContent = LABEL[current ? current.getClip().name : 'Idle'] || 'Boşta'; }
   }
   if (skel.visible && modelRoot) updateSkeleton();
 
   const name = current ? current.getClip().name : 'Idle';
-  const sp = SPEED[name] || 0;
-  if (sp) { grid.position.z -= sp * dt; grid.position.z = ((grid.position.z % 1) + 1) % 1; }
+  const sp = SPEED[name] || 0, sd = SIDE[name] || 0;
+  if ((sp || sd) && !fallDown) {                         // zemin, karakterin baktığı yönün tersine kayar
+    const th = player.rotation.y, c = Math.cos(th), sn = Math.sin(th);
+    grid.position.x += (sd * c - sp * sn) * dt;
+    grid.position.z += (-sd * sn - sp * c) * dt;
+    grid.position.x = ((grid.position.x % 1) + 1) % 1;
+    grid.position.z = ((grid.position.z % 1) + 1) % 1;
+  }
   { const d = tumTarget - player.rotation.x; if (Math.abs(d) > 1e-4) player.rotation.x += Math.sign(d) * Math.min(Math.abs(d), tumSpeed * dt); }
-  const sd = SIDE[name] || 0;
-  if (sd) { grid.position.x += sd * dt; grid.position.x = ((grid.position.x % 1) + 1) % 1; }
 
   camera.position.set(
     target.x + Math.sin(yaw) * Math.cos(pitch) * dist,
