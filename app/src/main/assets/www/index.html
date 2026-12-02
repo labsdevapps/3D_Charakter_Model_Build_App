@@ -206,9 +206,11 @@ function applyOpt(key, o) {
   if (o.e !== undefined && m.emissive) m.emissive.copy(hex(o.e));
 }
 
+const SHOW_COLORS = false;   // renk seçimleri en sonda açılacak: true yap
+
 function buildProps() {
   const root = document.getElementById('propList');
-  PROPS.forEach((p) => {
+  (SHOW_COLORS ? PROPS : []).forEach((p) => {
     const wrap = document.createElement('div'); wrap.className = 'prop';
     wrap.innerHTML = `<label>${p.label}</label>`;
     const row = document.createElement('div'); row.className = 'sw';
