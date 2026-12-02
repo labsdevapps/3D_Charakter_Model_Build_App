@@ -283,9 +283,11 @@ function buildSkeleton() {
     if (SKULL_RE.test(bn.name)) return;    // Skull / Jaw / JawTip: kafatası meshi zaten orada
     const isRoot = bn.name === 'Root';     // zemindeki kök: küçük gri nokta (kemik değil), çubuk çizilmez
     const isFinger = SMALL_RE.test(bn.name);
+    const isLimb = /^(UpperArm|LowerArm|UpperLeg|LowerLeg)_[LR]$/.test(bn.name);   // kol ve bacak kemikleri (şekil için)
     const mat = isRoot ? rootMat : boneMat;
     const hideJoint = TORSO_RE.test(bn.name);
-    const jm = new THREE.Mesh(new THREE.SphereGeometry(isRoot ? 0.02 : isFinger ? 0.0075 : 0.03, isFinger ? 8 : 14, isFinger ? 6 : 10), mat);
+    const jointR = isRoot ? 0.02 : isFinger ? 0.0075 : /^(LowerArm|LowerLeg)_[LR]$/.test(bn.name) ? 0.036 : 0.03;   // diz ve dirsek biraz büyük
+    const jm = new THREE.Mesh(new THREE.SphereGeometry(jointR, isFinger ? 8 : 14, isFinger ? 6 : 10), mat);
     jm.renderOrder = 11; jm.visible = !hideJoint; skel.add(jm); joints.push({ bone: bn, mesh: jm, hidden: hideJoint });
     if (isRoot) return;
     const kids = bn.children.filter((x) => x.isBone && !SKULL_RE.test(x.name));
@@ -293,7 +295,11 @@ function buildSkeleton() {
     ends.forEach((e) => {
       if (TORSO_LINK_RE.test(bn.name) && e.b && TORSO_KID_RE.test(e.b.name)) return;   // gövde çubukları: mesh gösteriyor
       const rad = isFinger ? 0.0035 : 0.013;
-      const lm = new THREE.Mesh(new THREE.CylinderGeometry(rad, rad, 1, isFinger ? 6 : 8), mat);
+      // Kol ve bacak kemikleri: eklem tarafı (proksimal) kalın, uç tarafı (distal) ince; kemik gibi görünür.
+      // CylinderGeometry üst yüz (radiusTop) bağlantının uç (distal) tarafına bakar.
+      const lm = isLimb && !isFinger
+        ? new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.019, 1, 10), mat)
+        : new THREE.Mesh(new THREE.CylinderGeometry(rad, rad, 1, isFinger ? 6 : 8), mat);
       lm.renderOrder = 10; skel.add(lm); links.push({ a: bn, end: e, mesh: lm });
     });
   });
