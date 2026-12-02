@@ -11,7 +11,8 @@ Geometri tamamen numpy ile uretilir (tup / loft yontemi); olculer karakterin gov
 (omurga z merkezi -0.045..-0.015, kafes genisligi +-0.15, gogus kemigi z 0.074..0.092; Hips 0.98, Chest 1.27, Neck 1.46).
 Sonunda govde mesh'i gomlek sablonuna karsi olculur (en az bosluk yazdirilir).
 
-Kullanim:  python3 add_torso.py girdi.glb cikti.glb
+Kullanim:  python3 add_torso.py girdi.glb cikti.glb [--check]
+  --check: govde mesh'ini gomlek sablonuna karsi olcer (PC'de hizli; telefonda cok yavas, varsayilan kapali)
 """
 import sys
 
@@ -382,8 +383,8 @@ def shirt_gap(j, b, V):
 
     def cast(P, d):
         best = np.full(len(P), np.inf)
-        for s0 in range(0, len(P), 80):
-            Pc = P[s0:s0 + 80]
+        for s0 in range(0, len(P), 1500):
+            Pc = P[s0:s0 + 1500]
             h = np.cross(d, e2)                              # (T,3)
             det = (e1 * h).sum(1)
             ok = np.abs(det) > 1e-12
@@ -395,7 +396,7 @@ def shirt_gap(j, b, V):
             tt = (q * e2[None]).sum(2) * inv[None]
             hit = ok[None] & (u >= 0) & (vv >= 0) & (u + vv <= 1) & (tt > 1e-6)
             tt = np.where(hit, tt, np.inf)
-            best[s0:s0 + 80] = tt.min(1)
+            best[s0:s0 + 1500] = tt.min(1)
         return best
 
     sel = (V[:, 1] > 0.98) & (V[:, 1] < 1.43)
@@ -408,31 +409,9 @@ def shirt_gap(j, b, V):
                 outside=int(outside.sum()), total=int(sel.sum()))
 
 
-# ----------------------------------------------------------------------------- ana akis
-def main(src, dst):
-    global CHEST_JW
-    j, b = read_glb(src)
-    mats = [mm.get('name') for mm in j['materials']]
-    assert 'bone' in mats, "'bone' malzemesi yok: once add_skull.py calistirilmali"
-    mat = mats.index('bone')
-    nodes, sk = j['nodes'], j['skins'][0]
-    jidx = {nodes[n]['name']: k for k, n in enumerate(sk['joints'])}
-    names = {nm: jidx[nm] for nm in ('Hips', 'Spine', 'Chest', 'Neck', 'Head')}
-    CHEST_JW = (names['Chest'], names['Chest'], 0.0)
-
-    m = Mesh()
-    vinfos_t = []
-    atlas_axis(m, CERV_Y[0], CERV_Y[1], names)
-    for k in range(2, 7):
-        vertebra(m, 'C', k, CERV_Y[k], 0.0215, names)
-    for k in range(12):
-        vinfos_t.append(vertebra(m, 'T', k, THOR_Y[k], 0.0182, names))
-    for k in range(5):
-        vertebra(m, 'L', k, LUMB_Y[k], 0.0290, names)
-    ends = build_ribs(m, vinfos_t, THOR_Y)
-    build_cartilage(m, ends)
-    build_sternum(m)
-
+# ----------------------------------------------------------------------------- GLB'ye yazma
+def append_mesh(j, b, m, mat):
+    """Mesh toplayicisini 'bone' malzemeli tek primitive olarak GLB'ye ekler; (v, f) dondurur."""
     v, n, f, jw = m.arrays()
     nv = len(v)
     # --- skin: iki kemik (j0 agirlik 1-w, j1 agirlik w); toplam tam 255
@@ -444,7 +423,6 @@ def main(src, dst):
     wt[:, 1] = w1
     wt[:, 0] = 255 - w1
 
-    # --- yaz
     def add_view(arr, target):
         while len(b) % 4:
             b.append(0)
@@ -470,9 +448,38 @@ def main(src, dst):
         {'attributes': {'POSITION': a_pos, 'NORMAL': a_nor, 'JOINTS_0': a_jnt, 'WEIGHTS_0': a_wgt},
          'indices': a_idx, 'material': mat, 'mode': 4})
     j['buffers'][0]['byteLength'] = len(b)
+    return v, f
 
-    print(f'  govde kemikleri: {nv} vertex, {len(f)} ucgen')
-    g = None
+
+
+# ----------------------------------------------------------------------------- ana akis
+def main(src, dst, check=False):
+    global CHEST_JW
+    j, b = read_glb(src)
+    mats = [mm.get('name') for mm in j['materials']]
+    assert 'bone' in mats, "'bone' malzemesi yok: once add_skull.py calistirilmali"
+    mat = mats.index('bone')
+    nodes, sk = j['nodes'], j['skins'][0]
+    jidx = {nodes[n]['name']: k for k, n in enumerate(sk['joints'])}
+    names = {nm: jidx[nm] for nm in ('Hips', 'Spine', 'Chest', 'Neck', 'Head')}
+    CHEST_JW = (names['Chest'], names['Chest'], 0.0)
+
+    m = Mesh()
+    vinfos_t = []
+    atlas_axis(m, CERV_Y[0], CERV_Y[1], names)
+    for k in range(2, 7):
+        vertebra(m, 'C', k, CERV_Y[k], 0.0215, names)
+    for k in range(12):
+        vinfos_t.append(vertebra(m, 'T', k, THOR_Y[k], 0.0182, names))
+    for k in range(5):
+        vertebra(m, 'L', k, LUMB_Y[k], 0.0290, names)
+    ends = build_ribs(m, vinfos_t, THOR_Y)
+    build_cartilage(m, ends)
+    build_sternum(m)
+
+    v, f = append_mesh(j, b, m, mat)
+    print(f'  govde kemikleri: {len(v)} vertex, {len(f)} ucgen')
+    g = shirt_gap(j, b, v) if check else None
     if g:
         print(f"  gomlek bosluklari: on/arka en az {g['min_z']*1000:.1f} mm, yan en az {g['min_x']*1000:.1f} mm; "
               f"dista kalan vertex {g['outside']}/{g['total']}")
@@ -483,6 +490,7 @@ def main(src, dst):
 
 
 if __name__ == '__main__':
-    if len(sys.argv) != 3:
+    args = [x for x in sys.argv[1:] if x != '--check']
+    if len(args) != 2:
         sys.exit(__doc__)
-    main(sys.argv[1], sys.argv[2])
+    main(args[0], args[1], '--check' in sys.argv)

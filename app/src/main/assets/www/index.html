@@ -180,9 +180,9 @@ const STUB = { Foot_L: [0, 0, 0.2], Foot_R: [0, 0, 0.2] };
 const FINGER_RE = /^(Thumb|Index|Middle|Ring|Pinky)/;     // el parmak kemikleri (poz kodu bunu kullanır)
 const TOE_RE = /^(BigToe|SecondToe|ThirdToe|FourthToe|LittleToe)/;   // ayak parmak kemikleri
 const SMALL_RE = new RegExp(FINGER_RE.source + '|' + TOE_RE.source);   // küçük çizilenler (parmaklar)
-const TORSO_RE = /^(Spine|Chest|Neck)$/;                                // gövde: omurga/kaburga meshi var, çubuk ve küre çizilmez
+const TORSO_RE = /^(Hips|Spine|Chest|Neck)$/;                                // gövde ve kalça: omurga/kaburga/pelvis meshi var, çubuk ve küre çizilmez
 const TORSO_LINK_RE = /^(Hips|Spine|Chest|Neck)$/;
-const TORSO_KID_RE = /^(Spine|Chest|Neck|Head)$/;
+const TORSO_KID_RE = /^(Spine|Chest|Neck|Head|UpperLeg_[LR])$/;
 const SKULL_RE = /^(Skull|Jaw)/;                                       // kuru kafa kemikleri: kafatası meshi bunları zaten gösterir, çizilmez
 const va = new THREE.Vector3(), vb = new THREE.Vector3(), dv = new THREE.Vector3(), UPV = new THREE.Vector3(0, 1, 0);
 
