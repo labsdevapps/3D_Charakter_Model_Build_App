@@ -53,6 +53,7 @@
       <button data-l="skel" class="on">İskelet</button>
       <button data-l="body">Beden</button>
       <button data-l="cloth">Elbise</button>
+      <button data-l="skull" class="on">Kuru kafa</button>
     </div>
   </div>
   <div id="props"><h2>Özellikler</h2><div id="propList"></div></div>
@@ -179,7 +180,7 @@ const joints = [];           // eklem küreleri
 const STUB = { Head: [0, 0.14, 0], Foot_L: [0, 0, 0.2], Foot_R: [0, 0, 0.2] };
 const FINGER_RE = /^(Thumb|Index|Middle|Ring|Pinky)/;     // el parmak kemikleri (poz kodu bunu kullanır)
 const TOE_RE = /^(BigToe|SecondToe|ThirdToe|FourthToe|LittleToe)/;   // ayak parmak kemikleri
-const SMALL_RE = new RegExp(FINGER_RE.source + '|' + TOE_RE.source);  // küçük ve turkuaz çizilenler
+const SMALL_RE = new RegExp(FINGER_RE.source + '|' + TOE_RE.source + '|^(Skull|Jaw)');  // küçük ve turkuaz çizilenler (parmaklar + kafatası/çene)
 const va = new THREE.Vector3(), vb = new THREE.Vector3(), dv = new THREE.Vector3(), UPV = new THREE.Vector3(0, 1, 0);
 
 function buildSkeleton() {
@@ -268,16 +269,40 @@ function setFootPose(key) {
     footTargets.set(bn, q);
   });
 }
+// ---------- çene (Jaw): konuşma testi ----------
+// Jaw kemiği çene ekleminde (TMJ), açılma = yerel X ekseni, + değer çeneyi açar. Açı derece, bind = 0 (kapalı).
+const JAW_MAX = 25;
+let jawBone = null, jawMode = 'closed', jawTarget = 0, jawAngle = 0, talkT = 0;
+function collectJaw() { jawBone = modelRoot.getObjectByName('Jaw'); }
+function setJaw(mode, deg) {
+  jawMode = mode;
+  if (mode === 'closed') jawTarget = 0;
+  else if (mode === 'open') jawTarget = 20;
+  else if (mode === 'manual') jawTarget = deg;
+}
+function updateJaw(dt) {
+  if (!jawBone) return;
+  if (jawMode === 'talk') {                       // heceler: ~2.5 Hz, her hecenin açıklığı yavaşça değişir
+    talkT += dt;
+    const syl = Math.abs(Math.sin(Math.PI * 2.5 * talkT));
+    const amp = 0.55 + 0.45 * Math.sin(talkT * 4.1 + Math.sin(talkT * 1.7) * 2);
+    jawTarget = JAW_MAX * 0.75 * Math.pow(syl, 0.8) * amp;
+  }
+  jawAngle += (jawTarget - jawAngle) * (1 - Math.exp(-dt * 18));
+  jawBone.quaternion.setFromAxisAngle(new THREE.Vector3(1, 0, 0), jawAngle * Math.PI / 180);
+}
 function updateHand(dt) {
   const a = 1 - Math.exp(-dt * 12);
   handTargets.forEach((q, bn) => bn.quaternion.slerp(q, a));
   footTargets.forEach((q, bn) => bn.quaternion.slerp(q, a));
+  updateJaw(dt);
 }
 
 // katmanlar: İskelet / Beden / Elbise (sol düğmeler)
 // Not: GLB'de çıplak gövde yok; "Beden" = ten/saç + giysi parçaları nötr gri manken olarak.
 // "Elbise" = giysi parçaları gerçek renkleriyle. Gerçek çıplak beden sonraki adım.
-const layers = { skel: true, body: false, cloth: false };
+const BONE = ['bone', 'teeth'];                                   // kuru kafa malzemeleri
+const layers = { skel: true, body: false, cloth: false, skull: true };
 function applyLayers() {
   document.querySelectorAll('#tools button').forEach((b) => b.classList.toggle('on', layers[b.dataset.l]));
   if (!modelRoot) return;
@@ -286,8 +311,10 @@ function applyLayers() {
   const showCloth = layers.body || layers.cloth;
   const ghost = layers.skel && (layers.body || layers.cloth);       // iskelet açıkken beden yarı saydam
   Object.entries(mats).forEach(([k, m]) => {
-    m.visible = CLOTH.includes(k) ? showCloth : layers.body;
-    m.transparent = ghost; m.opacity = ghost ? 0.45 : 1; m.depthWrite = !ghost; m.needsUpdate = true;
+    const isBone = BONE.includes(k);
+    m.visible = isBone ? layers.skull : CLOTH.includes(k) ? showCloth : layers.body;
+    const gh = ghost && !isBone;                                   // kuru kafa her zaman opak
+    m.transparent = gh; m.opacity = gh ? 0.45 : 1; m.depthWrite = !gh; m.needsUpdate = true;
   });
   if (layers.skel) updateSkeleton();
 }
@@ -310,7 +337,7 @@ new GLTFLoader().load('model.glb', (gltf) => {
   actions.Sit = mixer.clipAction(makeSitClip());
   play('Idle');
   collectFingers(); setHandPose('relax');
-  collectToes(); setFootPose('relax');
+  collectToes(); setFootPose('relax'); collectJaw();
   buildSkeleton();
   buildProps();
   applyLayers();
@@ -403,6 +430,20 @@ function buildProps() {
   fb.forEach((b) => b.addEventListener('click', () => {
     fb.forEach((x) => x.classList.toggle('on', x === b)); setFootPose(b.dataset.f);
   }));
+
+  const jp = document.createElement('div'); jp.className = 'prop';
+  jp.innerHTML = '<label>Çene</label><div class="seg"><button data-j="closed" class="on">Kapalı</button>' +
+    '<button data-j="open">Açık</button><button data-j="talk">Konuş</button></div>' +
+    '<input id="jaw" type="range" min="0" max="' + JAW_MAX + '" step="0.5" value="0" style="margin-top:8px">';
+  root.appendChild(jp);
+  const jb = [...jp.querySelectorAll('button')];
+  jb.forEach((b) => b.addEventListener('click', () => {
+    jb.forEach((x) => x.classList.toggle('on', x === b)); setJaw(b.dataset.j);
+    jp.querySelector('input').value = b.dataset.j === 'open' ? 20 : 0;
+  }));
+  jp.querySelector('input').addEventListener('input', (e) => {
+    jb.forEach((x) => x.classList.remove('on')); setJaw('manual', +e.target.value);
+  });
 }
 
 // ---------- hareket butonları ----------

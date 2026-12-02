@@ -33,6 +33,7 @@ Tek bir akış:
 - [x] Tek kök kemik (`Root → Hips`)
 - [x] El ve parmak kemikleri: her elde 20 kemik, 3 boğumlu parmaklar (aşağıda)
 - [x] Ayak parmağı kemikleri: her ayakta 19 kemik, 5 parmak (aşağıda)
+- [x] Kuru kafa + çene eklemi: `Head → Skull → Jaw → JawTip` (konuşma/çene animasyonu için, aşağıda)
 - [x] Pivot ayak tabanında, ölçek/rotasyon uygulanmış, +Y yukarı, +Z ileri
 - [ ] Mixamo/Humanoid uyumlu kemik isimleri (retarget için)
 - [ ] T veya A bind pose (şu an kollar aşağı sarkık)
@@ -99,7 +100,7 @@ Hand_R  (aynı, ayna)
 Modeli yeniden üretmek (Termux'ta repo kökünden):
 
 ```
-sh tools/build_model.sh     # model_original.glb → Root kemiği → parmak kemikleri → ayak parmakları → model.glb
+sh tools/build_model.sh     # model_original.glb → Root → parmaklar → ayak parmakları → kuru kafa/çene → model.glb
 ```
 
 ## Ayak parmağı kemikleri
@@ -124,6 +125,27 @@ Foot_R  (aynı, ayna)
 - Eğilme: kemiğin yerel **X ekseni**; + değer aşağı kıvırır, − değer yukarı kaldırır (iki ayak aynı işaret).
 - Arayüz: sağ panelde **Ayak parmakları** (Rahat / Yukarı / Kıvır) test düğmeleri.
 
+## Kuru kafa ve çene eklemi
+
+Kafatası ve alt çene görünür bir kuru kafa olarak modele eklendi; çene gerçek bir eklemle açılıp kapanır.
+İleride karakteri konuşturmak için hazırlandı.
+
+```
+Head
+ └─ Skull            kafatası merkezi (kafatası + üst diş buna bağlı)
+     └─ Jaw          çene eklemi (TMJ) — alt çene + alt diş %100 buna bağlı
+         └─ JawTip   çene ucu (çene kemiğinin kuyruğu / nesne bağlama noktası)
+```
+
+- Toplam 99 kemik (96 + 3). Bind pozunda rotasyonlar birimdir, diğer kemiklerle aynı kural.
+- **Çene açılması:** `Jaw` kemiğinin yerel **X ekseni**, + değer çeneyi açar (doğal aralık 0..25°). Çene kemiği sert bağlıdır
+  (yumuşak skinning yok); dudak/yanak gibi yumuşak doku henüz yok, çünkü gövde şablonunda çıplak kafa mesh'i yok.
+- Mesh: 4 parça (kafatası, üst diş, alt çene, alt diş), `bone` / `teeth` malzemeleriyle; toplam ≈ 56 bin üçgen.
+  `tools/make_skull.py` (SDF + marching cubes, scikit-image ister) mesh'i `tools/skull_parts.npz`'ye yazar;
+  `tools/add_skull.py` bunu kemiklere bağlar (yalnız numpy ister).
+- Arayüz: sol düğmelerde **Kuru kafa** katmanı (aç/kapa), sağ panelde **Çene** (Kapalı / Açık / Konuş + kaydırıcı).
+  Konuş düğmesi sadece çene eklemini test eder (hece ritmiyle açıp kapar), ses senkronu henüz yok.
+
 ## Şu anki durum
 
 Mevcut `model.glb` bir **başlangıç şablonu**dur: kafa/eller ten mesh'i, gövde-bacak-ayak giysi parçaları. Çıplak gövde yoktur; **Beden** düğmesi bu yüzden nötr gri manken olarak gösterir. Gerçek baz gövde 2. adımda üretilecek.
@@ -138,7 +160,10 @@ app/src/main/java/.../MainActivity   WebView (WebViewAssetLoader)
 tools/fix_model.py                   GLB aracı (tek kök kemik; SMOOTH=1 deneysel)
 tools/add_fingers.py                 GLB aracı (el/parmak kemikleri + skinning)
 tools/add_toes.py                    GLB aracı (ayak parmağı kemikleri + ayakkabı skinning)
-tools/build_model.sh                 Üçünü sırayla çalıştırır, model.glb üretir
+tools/add_skull.py                    GLB aracı (kuru kafa + çene kemikleri, skull_parts.npz'yi bağlar)
+tools/make_skull.py                  Kuru kafa mesh'ini üretir (isteğe bağlı, scikit-image ister)
+tools/skull_parts.npz                Hazır kuru kafa mesh'i
+tools/build_model.sh                 Dördünü sırayla çalıştırır, model.glb üretir
 tools/model_original.glb             Orijinal şablon model
 .github/workflows/build.yml          Debug APK derleme
 ```
