@@ -46,9 +46,7 @@
     padding:8px; display:flex; flex-direction:column; gap:6px; box-shadow:0 4px 14px rgba(0,0,0,.15); }
   #saveMenu[hidden] { display:none; }
   #saveMenu button { padding:8px 14px; border-radius:14px; border:2px solid var(--line); background:#fff; font:inherit; cursor:pointer; }
-  #bodyMenu { position:absolute; left:74px; top:34px; z-index:2; background:rgba(255,255,255,.95); border:1px solid var(--line);
-    border-radius:12px; padding:8px 10px; display:flex; flex-direction:column; gap:8px; font-size:13px; }
-  #bodyMenu[hidden] { display:none; }
+  #bodyMenu { display:flex; flex-direction:column; gap:8px; padding:4px 0 8px; font-size:13px; }
   #bodyMenu .bmGroup { display:flex; flex-wrap:wrap; gap:6px; align-items:center; }
   #bodyMenu .bmGroup span { width:100%; font-weight:600; }
   #bodyMenu button { padding:6px 10px; border-radius:16px; border:2px solid var(--line); background:#fff; font:inherit; cursor:pointer; }
@@ -81,10 +79,6 @@
     <div id="tools">
       <button data-l="skel" class="on">İskelet</button>
       <button data-l="body">Beden</button>
-    </div>
-    <div id="bodyMenu" hidden>
-      <div class="bmGroup"><span>Vücut tipi</span><button data-w="kilosuz">Kilosuz</button><button data-w="kilolu">Kilolu</button></div>
-      <div class="bmGroup"><span>Cinsiyet</span><button data-g="kadin">Kadın</button><button data-g="erkek">Erkek</button></div>
     </div>
   </div>
   <aside id="props">
@@ -181,6 +175,11 @@
     </div></section>
     <p class="hint">Hareketler yaklaşık pozlarla çalışır. Merdiven, yokuş ve engel hareketleri sahnede merdiven, yokuş ya da engel olmadığı için şimdilik yalnızca duruşu ve yürüyüş biçimini değiştirir.</p>
     </div>
+    <button class="secBtn" data-sec="bodySecBody" aria-expanded="true">Beden ▾</button>
+    <div id="bodySecBody"><div id="bodyMenu">
+      <div class="bmGroup"><span>Vücut tipi</span><button data-w="kilosuz">Kilosuz</button><button data-w="kilolu">Kilolu</button></div>
+      <div class="bmGroup"><span>Cinsiyet</span><button data-g="kadin">Kadın</button><button data-g="erkek">Erkek</button></div>
+    </div></div>
   </aside>
 </div>
 
@@ -661,7 +660,6 @@ function applyLayers() {
   if (skeletonVisible) updateSkeleton();
   if (bodyMat) { bodyMat.transparent = skeletonVisible; bodyMat.opacity = skeletonVisible ? 0.45 : 1; bodyMat.depthWrite = !skeletonVisible; bodyMat.needsUpdate = true; }
   if (bodyGrp) bodyGrp.visible = bodyVisible;
-  const menu = document.getElementById('bodyMenu'); if (menu) menu.hidden = !bodyVisible;
   syncBodyMenu();
 }
 document.querySelectorAll('#tools button').forEach((b) => b.addEventListener('click', () => {
