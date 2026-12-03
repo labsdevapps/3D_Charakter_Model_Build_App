@@ -12,5 +12,7 @@ python3 add_toes.py     $T/model_fingers.glb $T/model_toes.glb
 python3 add_skull.py    $T/model_toes.glb $T/model_skull.glb
 python3 add_torso.py    $T/model_skull.glb $T/model_torso.glb
 python3 add_pelvis.py   $T/model_torso.glb $T/model_full.glb
+# kol oranlarini standarda cek (ust kol / on kol / el)
+python3 fix_proportions.py $T/model_full.glb $T/model_prop.glb
 # cilt/sac/kiyafet mesh'lerini ve kullanilmayan veriyi at: sadece iskelet kalir
-python3 strip_non_skeleton.py $T/model_full.glb ../app/src/main/assets/www/model.glb
+python3 strip_non_skeleton.py $T/model_prop.glb ../app/src/main/assets/www/model.glb

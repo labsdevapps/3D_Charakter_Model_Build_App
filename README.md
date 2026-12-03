@@ -98,7 +98,7 @@ Hand_R  (aynı, ayna)
 Modeli yeniden üretmek (Termux'ta repo kökünden; çıktı otomatik olarak yalnızca kemik mesh'lerini içerir):
 
 ```
-sh tools/build_model.sh     # model_original.glb → Root → parmaklar → ayak parmakları → kuru kafa/çene → gövde → kalça → iskelet dışı temizlik → model.glb
+sh tools/build_model.sh     # model_original.glb → Root → parmaklar → ayak parmakları → kuru kafa/çene → gövde → kalça → kol oranları → iskelet dışı temizlik → model.glb
                             # (numpy gerekir; Termux: pkg install python-numpy)
 ```
 
@@ -195,6 +195,18 @@ Tasarım kararları (3–6 için):
 - Köprücük ve kürek kemiği `Chest`'e, humerus `UpperArm`'a, ön kol kemikleri `LowerArm`'a, el tarağı `Hand`'e bağlanır.
 - Sonuç stilize ama tanınır bir iskelet olur; çizimdeki anatomik ayrıntıların hepsi birebir olmaz.
 
+## Oranlar (standart)
+
+Boy H, kuru kafa meshinin tepesinden okunur (≈ 175 cm). Kol uzunlukları Drillis-Contini standart oranlarına sabitlenmiştir (`tools/fix_proportions.py`):
+
+| Parça | Oran | H = 175 cm için |
+|---|---|---|
+| Üst kol (omuz → dirsek) | 0,186 H | 32,5 cm |
+| Ön kol (dirsek → bilek) | 0,146 H | 25,5 cm |
+| El (bilek → orta parmak ucu) | 0,108 H | 18,9 cm |
+
+Gövde, kafa ve bacak ölçüleri zaten standarda uyuyordu (omuz yüksekliği, kalça, diz, uyluk ve baldır uzunlukları ±2 cm içinde). Betik idempotenttir ve `build_model.sh` içinde otomatik çalışır. Kol kemiklerine bağlı mesh olmadığı için yalnız eklem konumları ve ters bağlama matrisleri güncellenir.
+
 ## Şu anki durum
 
 Bu sürüm yalnızca iskelet ve anatomik kemik mesh'lerini içerir. Beden (et) katmanı, kilo/cinsiyet menüsü ve cilt, saç, kıyafet mesh'leri uygulamadan ve `model.glb`'den tamamen kaldırıldı.
@@ -215,6 +227,7 @@ tools/add_pelvis.py                  GLB aracı (sakrum, kuyruk sokumu, kalça k
 tools/make_skull.py                  Kuru kafa mesh'ini üretir (isteğe bağlı, scikit-image ister)
 tools/skull_parts.npz                Hazır kuru kafa mesh'i
 tools/build_model.sh                 Hepsini sırayla çalıştırır, model.glb üretir
+tools/fix_proportions.py             GLB aracı (kol oranlarını standarda çeker; idempotent)
 tools/strip_non_skeleton.py          GLB aracı (iskelet dışı mesh'leri ve kullanılmayan veriyi siler; build'in son adımı)
 tools/model_original.glb             Orijinal şablon model (yalnız kemik üretim hattı için kaynak; uygulamaya girmez)
 .github/workflows/build.yml          Debug APK derleme
