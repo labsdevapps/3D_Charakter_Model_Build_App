@@ -1,6 +1,16 @@
 package com.labsdevapps.charbuilder;
 
 import android.app.Activity;
+import android.content.ContentValues;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Environment;
+import android.provider.MediaStore;
+import android.util.Base64;
+import android.webkit.JavascriptInterface;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.OutputStream;
 import android.os.Bundle;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
@@ -43,7 +53,36 @@ public class MainActivity extends Activity {
             }
         });
 
+        webView.addJavascriptInterface(new SaveBridge(), "AndroidSave");
         webView.loadUrl("https://appassets.androidplatform.net/assets/www/index.html");
+    }
+
+    // JS tarafı (window.AndroidSave.save) dosyayı base64 olarak gönderir; burada İndirilenler klasörüne yazılır.
+    public class SaveBridge {
+        @JavascriptInterface
+        public String save(String name, String mime, String b64) {
+            try {
+                byte[] bytes = Base64.decode(b64, Base64.DEFAULT);
+                if (Build.VERSION.SDK_INT >= 29) {
+                    ContentValues v = new ContentValues();
+                    v.put(MediaStore.Downloads.DISPLAY_NAME, name);
+                    v.put(MediaStore.Downloads.MIME_TYPE, mime);
+                    v.put(MediaStore.Downloads.IS_PENDING, 1);
+                    Uri uri = getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, v);
+                    try (OutputStream os = getContentResolver().openOutputStream(uri)) { os.write(bytes); }
+                    ContentValues done = new ContentValues();
+                    done.put(MediaStore.Downloads.IS_PENDING, 0);
+                    getContentResolver().update(uri, done, null, null);
+                    return "Downloads/" + name;
+                } else {
+                    File f = new File(getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), name);
+                    try (FileOutputStream os = new FileOutputStream(f)) { os.write(bytes); }
+                    return f.getAbsolutePath();
+                }
+            } catch (Exception e) {
+                return "Hata: " + e.getMessage();
+            }
+        }
     }
 
     @Override
