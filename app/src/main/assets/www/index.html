@@ -54,6 +54,8 @@
   #btns button { min-height:38px; border-radius:10px; border:2px solid var(--line); background:#fff;
                  font-size:13px; font-weight:700; color:var(--ink); }
   #btns button.on { background:var(--accent); border-color:var(--accent); color:#fff; }
+  #moveSearch { width:100%; box-sizing:border-box; padding:8px 10px; margin:2px 0 8px; border:2px solid var(--line); border-radius:10px;
+    background:#fff; font:inherit; font-size:14px; color:var(--ink); }
   #state { position:absolute; left:8px; top:8px; font-size:12px; font-weight:700; text-shadow:0 1px 0 rgba(255,255,255,.7);
            pointer-events:none; }
   #msg { position:fixed; inset:0; z-index:9; display:flex; align-items:center; justify-content:center; text-align:center;
@@ -85,6 +87,7 @@
   <aside id="props">
     <h2>Özellikler</h2><div id="propList"></div>
     <h2>Hareket</h2>
+    <input id="moveSearch" type="search" placeholder="Hareket ara…" autocomplete="off" aria-label="Hareket ara">
     <section class="menuGroup"><h3>Temel hareketler</h3><div id="btns" class="seg">
       <button data-a="Idle">Boşta</button><button data-a="Walk">Yürü</button>
       <button data-a="Run">Koş</button><button data-a="Sit">Otur</button>
@@ -469,6 +472,20 @@ document.querySelectorAll('#bodyMenu button').forEach((b) => b.addEventListener(
   if (b.dataset.g) BODY_STATE.g = b.dataset.g;
   buildBody(); syncBodyMenu();
 }));
+// ---------- hareket arama: yazılan metne uyan hareketleri ve grupları gösterir ----------
+const moveSearch = document.getElementById('moveSearch');
+moveSearch.addEventListener('input', () => {
+  const q = moveSearch.value.trim().toLocaleLowerCase('tr');
+  document.querySelectorAll('#props section.menuGroup').forEach((sec) => {
+    const groupHit = sec.querySelector('h3').textContent.toLocaleLowerCase('tr').includes(q);
+    let any = false;
+    sec.querySelectorAll('button').forEach((b) => {
+      const hit = !q || groupHit || b.textContent.toLocaleLowerCase('tr').includes(q);
+      b.hidden = !hit; if (hit) any = true;
+    });
+    sec.hidden = !any;
+  });
+});
 // ---------- dışa aktarma: .glb / .gltf / .obj ----------
 // Ekranda görünen karakter (model + iskelet + beden) dışa aktarılır. Animasyon klipleri GLB/GLTF'ye eklenir.
 // FBX: three.js'te resmî FBX çıkarıcı yok; .glb dosyasını bilgisayarda Blender ile .fbx'e çevirmek gerekir.
