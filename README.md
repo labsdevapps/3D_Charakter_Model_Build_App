@@ -20,7 +20,7 @@ Tek bir akış:
 
 ## Ekran düzeni
 
-- **Sol:** yalnızca İskelet görünürlüğü
+- **Sol:** İskelet düğmesi (görünürlük)
 - **Orta:** 3D sahne (sürükle = döndür, iki parmak = yakınlaştır)
 - **Sağ:** dikey kaydırılabilir Özellikler ve Hareket menüsü
 
@@ -98,7 +98,7 @@ Hand_R  (aynı, ayna)
 Modeli yeniden üretmek (Termux'ta repo kökünden; çıktı otomatik olarak yalnızca kemik mesh'lerini içerir):
 
 ```
-sh tools/build_model.sh     # model_original.glb → Root → parmaklar → ayak parmakları → kuru kafa/çene → gövde → kalça → model.glb
+sh tools/build_model.sh     # model_original.glb → Root → parmaklar → ayak parmakları → kuru kafa/çene → gövde → kalça → iskelet dışı temizlik → model.glb
                             # (numpy gerekir; Termux: pkg install python-numpy)
 ```
 
@@ -197,13 +197,13 @@ Tasarım kararları (3–6 için):
 
 ## Şu anki durum
 
-Bu sürümün hedefi yalnızca iskelet ve anatomik kemik mesh'lerini göstermektir. Beden/elbise katmanı veya kıyafet özelleştirme akışı arayüzde bulunmaz.
+Bu sürüm yalnızca iskelet ve anatomik kemik mesh'lerini içerir. Beden (et) katmanı, kilo/cinsiyet menüsü ve cilt, saç, kıyafet mesh'leri uygulamadan ve `model.glb`'den tamamen kaldırıldı.
 
 ## Proje yapısı
 
 ```
 app/src/main/assets/www/index.html   Arayüz ve sahne (three.js)
-app/src/main/assets/www/model.glb    Karakter modeli
+app/src/main/assets/www/model.glb    Yalnızca iskelet modeli (kemik + diş mesh'i)
 app/src/main/assets/www/lib/         Gömülü three.js (çevrimdışı)
 app/src/main/java/.../MainActivity   WebView (WebViewAssetLoader)
 tools/fix_model.py                   GLB aracı (tek kök kemik; SMOOTH=1 deneysel)
@@ -215,7 +215,8 @@ tools/add_pelvis.py                  GLB aracı (sakrum, kuyruk sokumu, kalça k
 tools/make_skull.py                  Kuru kafa mesh'ini üretir (isteğe bağlı, scikit-image ister)
 tools/skull_parts.npz                Hazır kuru kafa mesh'i
 tools/build_model.sh                 Hepsini sırayla çalıştırır, model.glb üretir
-tools/model_original.glb             Orijinal şablon model
+tools/strip_non_skeleton.py          GLB aracı (iskelet dışı mesh'leri ve kullanılmayan veriyi siler; build'in son adımı)
+tools/model_original.glb             Orijinal şablon model (yalnız kemik üretim hattı için kaynak; uygulamaya girmez)
 .github/workflows/build.yml          Debug APK derleme
 ```
 
