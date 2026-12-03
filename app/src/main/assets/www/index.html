@@ -414,7 +414,7 @@ const BODY_LIMB_R = { UpperArm: [0.046, 0.036], LowerArm: [0.036, 0.027], UpperL
 const LIMB_BODY_RE = /^(UpperArm|LowerArm|UpperLeg|LowerLeg)_[LR]$/;
 let bodyGrp = null, bodyMat = null, bodyTorso = [], bodyLimbs = [];
 function buildBody() {
-  if (!modelRoot) return;
+  if (!modelRoot || MALE_RIG) return;
   modelRoot.updateMatrixWorld(true);
   if (bodyGrp) { scene.remove(bodyGrp); bodyGrp.traverse((o) => { if (o.geometry) o.geometry.dispose(); }); }
   bodyGrp = new THREE.Group(); scene.add(bodyGrp); bodyGrp.visible = bodyVisible;
@@ -658,6 +658,7 @@ function applyLayers() {
     }
   });
   if (skeletonVisible) updateSkeleton();
+  if (MALE_RIG && modelRoot) modelRoot.traverse((o) => { if (o.isMesh && inBodyMesh(o)) o.visible = bodyVisible; });
   if (bodyMat) { bodyMat.transparent = skeletonVisible; bodyMat.opacity = skeletonVisible ? 0.45 : 1; bodyMat.depthWrite = !skeletonVisible; bodyMat.needsUpdate = true; }
   if (bodyGrp) bodyGrp.visible = bodyVisible;
   syncBodyMenu();
@@ -668,8 +669,128 @@ document.querySelectorAll('#tools button').forEach((b) => b.addEventListener('cl
   applyLayers();
 }));
 
-new GLTFLoader().load('model.glb', (gltf) => {
+// ---------- erkek modeli (male.glb): kemik adı eşleme + poz düzeltme ----------
+// Kaynak model (CC rig) kemikleri bizim adlarımıza çevrilir. Her kemik için dünya dönüşü farkı (Wt^-1 * Wo)
+// klip anahtarlarına uygulanır; böylece aynı klip iki iskelette de aynı dünya yönünü verir.
+const MALE_RIG = true;
+// male.glb: mesh düğümleri Object_N adıyla geliyor. Çıplak gövde = Object_29 (3955 köşe, boy ~164 birim = gerçek insan ölçüsü);
+// Object_19 ve Object_27 gözler, Object_11 dil, Object_21 dişler. Kıyafet/aksesuar parçaları gösterilmez.
+const BODY_MESH = ['Plane', 'Cube', 'Sphere.000', 'Sphere.001'];
+const inBodyMesh = (o) => { for (let n = o; n; n = n.parent) if (BODY_MESH.includes(n.name)) return true; return false; };
+const RIG_MAP = [
+  ['main', 'Root'],
+  ['spine', 'Spine'],
+  ['ribs', 'Chest'],
+  ['neck', 'Neck'],
+  ['head', 'Head'],
+  ['jaw_1', 'Jaw'],
+  ['hips', 'Hips'],
+  ['upper_armL', 'UpperArm_L'],
+  ['forearmL', 'LowerArm_L'],
+  ['handL', 'Hand_L'],
+  ['thighL', 'UpperLeg_L'],
+  ['shinL', 'LowerLeg_L'],
+  ['footL', 'Foot_L'],
+  ['toeL', 'BigToe1_L'],
+  ['finger_index01L', 'Index1_L'],
+  ['finger_index02L', 'Index2_L'],
+  ['finger_index03L', 'Index3_L'],
+  ['thumb01L', 'Thumb1_L'],
+  ['thumb02L', 'Thumb2_L'],
+  ['thumb03L', 'Thumb3_L'],
+  ['finger_middle01L', 'Middle1_L'],
+  ['finger_middle02L', 'Middle2_L'],
+  ['finger_middle03L', 'Middle3_L'],
+  ['finger_ring01L', 'Ring1_L'],
+  ['finger_ring02L', 'Ring2_L'],
+  ['finger_ring03L', 'Ring3_L'],
+  ['finger_pinky01L', 'Pinky1_L'],
+  ['finger_pinky02L', 'Pinky2_L'],
+  ['finger_pinky03L', 'Pinky3_L'],
+  ['upper_armR', 'UpperArm_R'],
+  ['forearmR', 'LowerArm_R'],
+  ['handR', 'Hand_R'],
+  ['thighR', 'UpperLeg_R'],
+  ['shinR', 'LowerLeg_R'],
+  ['footR', 'Foot_R'],
+  ['toeR', 'BigToe1_R'],
+  ['finger_index01R', 'Index1_R'],
+  ['finger_index02R', 'Index2_R'],
+  ['finger_index03R', 'Index3_R'],
+  ['thumb01R', 'Thumb1_R'],
+  ['thumb02R', 'Thumb2_R'],
+  ['thumb03R', 'Thumb3_R'],
+  ['finger_middle01R', 'Middle1_R'],
+  ['finger_middle02R', 'Middle2_R'],
+  ['finger_middle03R', 'Middle3_R'],
+  ['finger_ring01R', 'Ring1_R'],
+  ['finger_ring02R', 'Ring2_R'],
+  ['finger_ring03R', 'Ring3_R'],
+  ['finger_pinky01R', 'Pinky1_R'],
+  ['finger_pinky02R', 'Pinky2_R'],
+  ['finger_pinky03R', 'Pinky3_R'],
+];
+let CMAP = {}, HIPS_T = null, HIPS_O = null, HIPS_S = 1;
+function retargetClip(clip) {
+  if (clip.__rt) return clip;
+  clip.__rt = true;
+  clip.tracks.forEach((t) => {
+    const [bone, prop] = t.name.split('.');
+    const C = CMAP[bone];
+    if (prop === 'quaternion' && C) {
+      for (let i = 0; i < t.values.length; i += 4) {
+        const q = new THREE.Quaternion(t.values[i], t.values[i + 1], t.values[i + 2], t.values[i + 3]).premultiply(C);
+        t.values[i] = q.x; t.values[i + 1] = q.y; t.values[i + 2] = q.z; t.values[i + 3] = q.w;
+      }
+    }
+    if (prop === 'position' && bone === 'Hips' && HIPS_T && HIPS_O) {
+      for (let i = 0; i < t.values.length; i += 3) {
+        for (let k = 0; k < 3; k++) {
+          const rest = k === 0 ? HIPS_T.x : k === 1 ? HIPS_T.y : HIPS_T.z;
+          const ro = k === 0 ? HIPS_O.x : k === 1 ? HIPS_O.y : HIPS_O.z;
+          t.values[i + k] = rest + (t.values[i + k] - ro) * HIPS_S;
+        }
+      }
+    }
+  });
+  return clip;
+}
+new GLTFLoader().load('model.glb', (ours) => {
+  // Referans: bizim iskeletin dünya dönüşleri ve yerel konumları (hips)
+  const refRoot = ours.scene; refRoot.updateMatrixWorld(true);
+  const refQ = {}, refP = {};
+  refRoot.traverse((o) => { if (o.isBone) { refQ[o.name] = o.getWorldQuaternion(new THREE.Quaternion()); refP[o.name] = o.position.clone(); } });
+  const refClips = ours.animations;
+  new GLTFLoader().load('male.glb', (gltf) => {
   modelRoot = gltf.scene;
+  modelRoot.scale.setScalar(0.1);
+  modelRoot.updateMatrixWorld(true);
+  const theirs = {}; modelRoot.traverse((o) => { if (o.isBone) theirs[o.name] = o; });
+  // Kök dönüşü farkını ayır: iki modelin kök (Root/main) dönüşüne göre göreli dünya dönüşleri
+  const rootO = refQ.Root ? refQ.Root.clone() : new THREE.Quaternion();
+  const rootT = theirs.main ? theirs.main.getWorldQuaternion(new THREE.Quaternion()) : new THREE.Quaternion();
+  RIG_MAP.forEach(([cc, ours2]) => {
+    const b = theirs[cc];
+    if (!b || !refQ[ours2]) return;
+    // Dünya dönüşleri: aynı kemiğin iki modeldeki dünya yönü eşitlenir (kök farkı dahil)
+    // Yerel dönüşüm: yeni yerel = restT * restO^-1 * q  (her klip kanalı, kemiğin kendi istirahat yerelinden)
+    // Dünya çerçevesi üzerinden: local_yeni = inv(Pt) * R * Po, R = kök çerçeve farkı, Po/Pt = ebeveyn dünya dönüşleri
+    const ob = refRoot.getObjectByName(ours2);
+    const Po = ob?.parent ? ob.parent.getWorldQuaternion(new THREE.Quaternion()) : new THREE.Quaternion();
+    const Pt = b.parent ? b.parent.getWorldQuaternion(new THREE.Quaternion()) : new THREE.Quaternion();
+    const R = rootT.clone().multiply(rootO.clone().invert());
+    CMAP[ours2] = Pt.clone().invert().multiply(R).multiply(Po);
+    // Kollar: istirahat yerel dönüşü + X ekseninde -135° (kollar aşağı sarkar); bu, tüm klipleri aynı şekilde taşır
+    if (ours2 === 'UpperArm_L' || ours2 === 'UpperArm_R') {
+      const dA = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -3 * Math.PI / 4);
+      CMAP[ours2] = b.quaternion.clone().multiply(dA);
+    }
+    b.name = ours2;
+  });
+  if (theirs.Hips && refP.Hips) {
+    HIPS_T = theirs.Hips.position.clone(); HIPS_O = refP.Hips.clone();
+    HIPS_S = 10;   // metre -> rig birimi (0.1 ölçek)
+  }
   modelRoot.traverse((o) => {
     if (o.isMesh) {
       o.castShadow = true; o.frustumCulled = false;
@@ -679,8 +800,9 @@ new GLTFLoader().load('model.glb', (gltf) => {
         const name = (m.name || '').toLowerCase();
         if (m.name) mats[m.name] = m;
         // Keep the original, known-good GLB intact; hide skin, hair and clothes here.
-        m.visible = BONE.includes(name);
+        m.visible = BONE.includes(name) || true;
       });
+      if (MALE_RIG) o.visible = inBodyMesh(o);
     }
   });
   player.add(modelRoot);
@@ -690,7 +812,7 @@ new GLTFLoader().load('model.glb', (gltf) => {
     active = null; play('Idle');
     btns.forEach((x) => x.classList.toggle('on', x.dataset.a === 'Idle'));
   });
-  gltf.animations.forEach((c) => { actions[c.name] = mixer.clipAction(c); });
+  refClips.forEach((c) => { actions[c.name] = mixer.clipAction(c); });
   actions.Sit = mixer.clipAction(makeSitClip());
   // Pozlardan klip üretici (açılar derece, [t, x, y, z]). Belirtilmeyen kemikler nötr kalır.
   const DEG = Math.PI / 180;
@@ -946,6 +1068,7 @@ new GLTFLoader().load('model.glb', (gltf) => {
   wb.name = 'WalkBack';
   actions.WalkBack = mixer.clipAction(wb);
   actions.WalkBack.timeScale = -1;
+  Object.values(actions).forEach((a) => retargetClip(a.getClip()));
   play('Idle');
   collectFingers(); setHandPose('relax');
   collectToes(); setFootPose('relax'); collectJaw();
@@ -954,10 +1077,14 @@ new GLTFLoader().load('model.glb', (gltf) => {
   buildProps();
   applyLayers();
   msg.remove();
-}, undefined, (e) => {
+  }, undefined, (e) => {
   msg.className = 'err';
   msg.textContent = 'Model yüklenemedi: ' + (e?.message || String(e));
   console.error(e);
+  });
+}, undefined, (e) => {
+  msg.className = 'err';
+  msg.textContent = 'Model yüklenemedi: ' + (e?.message || String(e));
 });
 
 // ---------- özellikler paneli ----------
