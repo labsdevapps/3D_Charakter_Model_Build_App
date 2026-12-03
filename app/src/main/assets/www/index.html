@@ -16,6 +16,9 @@
   #props { grid-column:2; grid-row:1; border:2px solid var(--line); border-left:none; background:var(--panel);
            overflow-y:auto; overscroll-behavior:contain; -webkit-overflow-scrolling:touch; padding:10px 8px calc(env(safe-area-inset-bottom, 0px) + 16px); }
   #props h2 { position:sticky; top:-10px; z-index:3; background:var(--panel); padding:8px 0; }
+  .secBtn { display:flex; width:100%; justify-content:space-between; align-items:center; box-sizing:border-box; padding:10px 12px; margin:6px 0;
+    border:2px solid var(--line); border-radius:10px; background:#fff; font:inherit; font-weight:700; font-size:14px; letter-spacing:.04em; text-transform:uppercase; color:var(--ink); cursor:pointer; }
+  #propsBody[hidden], #moveBody[hidden] { display:none; }
   .menuGroup { border-top:1px solid rgba(29,39,51,.18); padding:9px 0 3px; }
   .menuGroup h3 { margin:0 0 7px; font-size:12px; }
   .menuGroup .seg { display:grid; grid-template-columns:1fr; }
@@ -85,9 +88,10 @@
     </div>
   </div>
   <aside id="props">
-    <h2>Özellikler</h2><div id="propList"></div>
-    <h2>Hareket</h2>
-    <input id="moveSearch" type="search" placeholder="Hareket ara…" autocomplete="off" aria-label="Hareket ara">
+    <button class="secBtn" data-sec="propsBody" aria-expanded="true">Özellikler ▾</button>
+    <div id="propsBody"><div id="propList"></div></div>
+    <button class="secBtn" data-sec="moveBody" aria-expanded="true">Hareket ▾</button>
+    <div id="moveBody"><input id="moveSearch" type="search" placeholder="Hareket ara…" autocomplete="off" aria-label="Hareket ara">
     <section class="menuGroup"><h3>Temel hareketler</h3><div id="btns" class="seg">
       <button data-a="Idle">Boşta</button><button data-a="Walk">Yürü</button>
       <button data-a="Run">Koş</button><button data-a="Sit">Otur</button>
@@ -176,6 +180,7 @@
       <button data-a="Dizzy">Sersemle</button><button data-a="Death">Ölüm / yere düşüş</button>
     </div></section>
     <p class="hint">Hareketler yaklaşık pozlarla çalışır. Merdiven, yokuş ve engel hareketleri sahnede merdiven, yokuş ya da engel olmadığı için şimdilik yalnızca duruşu ve yürüyüş biçimini değiştirir.</p>
+    </div>
   </aside>
 </div>
 
@@ -471,6 +476,13 @@ document.querySelectorAll('#bodyMenu button').forEach((b) => b.addEventListener(
   if (b.dataset.w) BODY_STATE.w = b.dataset.w;
   if (b.dataset.g) BODY_STATE.g = b.dataset.g;
   buildBody(); syncBodyMenu();
+}));
+// ---------- Özellikler ve Hareket açılır menüleri ----------
+document.querySelectorAll('.secBtn').forEach((b) => b.addEventListener('click', () => {
+  const body = document.getElementById(b.dataset.sec);
+  body.hidden = !body.hidden;
+  b.setAttribute('aria-expanded', String(!body.hidden));
+  b.textContent = b.textContent.replace(/[▾▸]\s*$/, body.hidden ? '▸' : '▾');
 }));
 // ---------- hareket arama: yazılan metne uyan hareketleri ve grupları gösterir ----------
 const moveSearch = document.getElementById('moveSearch');
