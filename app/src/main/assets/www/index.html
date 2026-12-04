@@ -1265,6 +1265,68 @@ function buildMoves() {
 
   buildTurns();
   buildTransitions();
+
+  // ---- 4) SIÇRAMA VE ATLAMALAR: hazırlık, havalanma, uçuş ve kontrollü iniş ----
+  function buildJumps() {
+    const armsUp = { UpperArm_L: [-105, 0, -10], UpperArm_R: [-105, 0, 10], LowerArm_L: [-12, 0, 0], LowerArm_R: [-12, 0, 0] };
+    const armsLand = { UpperArm_L: [-28, 0, -24], UpperArm_R: [-28, 0, 24], LowerArm_L: [-48, 0, 0], LowerArm_R: [-48, 0, 0] };
+    // D = karakterin ileri yöndeki dünya hareketi; ayaklar IK ile takip edilir.
+    keyClip('Jump', 1.12, [
+      SK(0, 0.955, [0], [0], {}, 2, 0),
+      SK(0.16, 0.875, [0, 0, 8], [0, 0, 8], A(-18, 62, 0, 8), 8, 0),
+      SK(0.32, 1.105, [0.02, 0.12, -8], [0.02, 0.12, -8], armsUp, -5, 0),
+      SK(0.52, 1.16, [0.02, 0.18, -12], [0.02, 0.18, -12], armsUp, -2, 0),
+      SK(0.72, 1.08, [0.01, 0.12, 4], [0.01, 0.12, 4], armsLand, 8, 0),
+      SK(0.86, 0.865, [0, 0, 12], [0, 0, 12], armsLand, 12, 0),
+      SK(1.12, 0.955, [0], [0], {}, 2, 0)
+    ]);
+    keyClip('OneLegHop', 1.05, [
+      SK(0, 0.955, [0], [0], {}, 2, 0),
+      SK(0.14, 0.89, [0, 0, 10], [0], A(-22, 70, 0, 18), 7, 0),
+      SK(0.30, 1.12, [0.02, 0.18, -12], [0], { ...armsUp, UpperArm_L: [-85, 0, -28], UpperArm_R: [-85, 0, 28] }, -7, 0),
+      SK(0.52, 1.15, [0.02, 0.2, -12], [0], { ...armsUp, UpperArm_L: [-85, 0, -28], UpperArm_R: [-85, 0, 28] }, -6, 0),
+      SK(0.70, 1.04, [0.01, 0.1, 8], [0], armsLand, 8, 0),
+      SK(0.84, 0.89, [0, 0, 8], [0], armsLand, 10, 0),
+      SK(1.05, 0.955, [0], [0], {}, 2, 0)
+    ]);
+    keyClip('FwdJump', 1.35, [
+      SK(0, 0.955, [0], [0], {}, 2, 0),
+      SK(0.16, 0.875, [0, 0, 10], [0, 0, 10], A(-24, 68, 0, 12), 12, 0),
+      SK(0.34, 1.10, [0.04, 0.15, -12], [0.04, 0.15, -12], armsUp, -16, 0.08),
+      SK(0.62, 1.16, [0.08, 0.2, -14], [0.08, 0.2, -14], armsUp, -18, 0.34),
+      SK(0.88, 1.08, [0.06, 0.12, -4], [0.06, 0.12, -4], armsLand, -8, 0.57),
+      SK(1.04, 0.87, [0, 0, 12], [0, 0, 12], armsLand, 10, 0.66),
+      SK(1.35, 0.955, [0], [0], {}, 2, 0.68)
+    ]);
+    keyClip('LongJump', 1.85, [
+      SK(0, 0.955, [0], [0], {}, 2, 0),
+      SK(0.22, 0.855, [0, 0, 14], [0, 0, 14], A(-32, 78, 0, 16), 16, 0),
+      SK(0.46, 1.12, [0.06, 0.2, -16], [0.06, 0.2, -16], armsUp, -20, 0.14),
+      SK(0.82, 1.18, [0.12, 0.22, -18], [0.12, 0.22, -18], armsUp, -22, 0.48),
+      SK(1.12, 1.15, [0.12, 0.2, -12], [0.12, 0.2, -12], armsUp, -16, 0.82),
+      SK(1.42, 1.04, [0.08, 0.12, 0], [0.08, 0.12, 0], armsLand, -4, 1.02),
+      SK(1.58, 0.855, [0, 0, 14], [0, 0, 14], armsLand, 12, 1.08),
+      SK(1.85, 0.955, [0], [0], {}, 2, 1.1)
+    ]);
+    keyClip('Hurdle', 1.45, [
+      SK(0, 0.955, [0], [0], {}, 2, 0),
+      SK(0.16, 0.91, [0, 0, 6], [0, 0, 0], A(-28, 55, 0, 16), 10, 0.02),
+      SK(0.38, 1.12, [0.05, 0.22, -8], [0.03, 0.08, -2], armsUp, -12, 0.14),
+      SK(0.62, 1.16, [0.08, 0.24, -10], [0.08, 0.16, -6], armsUp, -14, 0.34),
+      SK(0.86, 1.08, [0.06, 0.14, 0], [0.08, 0.12, 0], armsLand, -5, 0.55),
+      SK(1.04, 0.88, [0, 0, 12], [0, 0, 12], armsLand, 10, 0.62),
+      SK(1.45, 0.955, [0], [0], {}, 2, 0.64)
+    ], { obst: { z0: 0.42, w: 0.7, h: 0.45, d: 0.18 } });
+    keyClip('LandJump', 1.12, [
+      SK(0, 1.10, [0.02, 0.12, -8], [0.02, 0.12, -8], armsUp, -4, 0),
+      SK(0.18, 1.08, [0.02, 0.1, -4], [0.02, 0.1, -4], armsUp, -2, 0),
+      SK(0.34, 0.86, [0, 0, 14], [0, 0, 14], armsLand, 16, 0),
+      SK(0.52, 0.82, [0, 0, 16], [0, 0, 16], armsLand, 18, 0),
+      SK(0.72, 0.91, [0], [0], A(-18, 32, 0, 12), 7, 0),
+      SK(1.12, 0.955, [0], [0], {}, 2, 0)
+    ]);
+  }
+  buildJumps();
 }
 
 // ---------------- 2) DÖNÜŞLER: her biri kendi klibi, gövde açısı YAW ile klip zamanına bağlı ----------------
@@ -1541,7 +1603,7 @@ function runSeq(list, i = 0) {
   else { active = nm === 'Idle' ? null : nm; setOn(active || 'Idle'); }   // dizi bitince buton gerçek duruma uyar
 }   // [derece, derece/sn]
 const HOLD = new Set(['Sit', 'Crouch', 'Kneel', 'PickUp']);        // son pozda kalır
-const ONESHOT = new Set(['Hit', 'Attack', 'Defend', 'StandUp', 'PutDown', 'Handshake', 'Wave', 'DoorOpen', 'DoorClose', 'Eat', 'Drink', 'Push', 'FwdJump', 'LongJump', 'Hurdle', 'LandJump', 'StepOver', 'Climb', 'Turn90L', 'Turn90R', 'Turn180', 'Turn360', 'Turn45L', 'Turn45R', 'RunTurn', 'Pivot', 'StandTurn', 'Start', 'Stop', 'ToRun', 'ToWalk', 'Halt', 'Accel', 'StepBack', 'OneStep', 'ShortStep', 'Recover', 'Slip']);               // bir kez oynar, sonra Boşta'ya döner
+const ONESHOT = new Set(['Jump', 'OneLegHop', 'Hit', 'Attack', 'Defend', 'StandUp', 'PutDown', 'Handshake', 'Wave', 'DoorOpen', 'DoorClose', 'Eat', 'Drink', 'Push', 'FwdJump', 'LongJump', 'Hurdle', 'LandJump', 'StepOver', 'Climb', 'Turn90L', 'Turn90R', 'Turn180', 'Turn360', 'Turn45L', 'Turn45R', 'RunTurn', 'Pivot', 'StandTurn', 'Start', 'Stop', 'ToRun', 'ToWalk', 'Halt', 'Accel', 'StepBack', 'OneStep', 'ShortStep', 'Recover', 'Slip']);               // bir kez oynar, sonra Boşta'ya döner
 // ---------- hareket eşyaları: elma, bardak, kutu, kapı (yalnızca ilgili hareket sırasında görünür) ----------
 const propMat = (c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.6 });
 const apple = new THREE.Mesh(new THREE.SphereGeometry(0.045, 16, 12), propMat(0xc0392b));
