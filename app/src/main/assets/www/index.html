@@ -918,20 +918,6 @@ function buildProps() {
   fb.forEach((b) => b.addEventListener('click', () => {
     fb.forEach((x) => x.classList.toggle('on', x === b)); setFootPose(b.dataset.f);
   }));
-
-  const jp = document.createElement('div'); jp.className = 'prop';
-  jp.innerHTML = '<label>Çene</label><div class="seg"><button data-j="closed" class="on">Kapalı</button>' +
-    '<button data-j="open">Açık</button><button data-j="talk">Konuş</button></div>' +
-    '<input id="jaw" type="range" min="0" max="' + JAW_MAX + '" step="0.5" value="0" style="margin-top:8px">';
-  root.appendChild(jp);
-  const jb = [...jp.querySelectorAll('button')];
-  jb.forEach((b) => b.addEventListener('click', () => {
-    jb.forEach((x) => x.classList.toggle('on', x === b)); setJaw(b.dataset.j);
-    jp.querySelector('input').value = b.dataset.j === 'open' ? 20 : 0;
-  }));
-  jp.querySelector('input').addEventListener('input', (e) => {
-    jb.forEach((x) => x.classList.remove('on')); setJaw('manual', +e.target.value);
-  });
 }
 
 // ---------- hareket butonları ----------
