@@ -7,62 +7,85 @@
 <title>Karakter Önizleme</title>
 <style>
 :root{
- --ink:#17212b;--muted:#5b6b7a;--line:#d8dfe6;--paper:#f7f8fa;--panel:#ffffff;--studio:#e7ecf1;
+ --ink:#17212b;--muted:#5b6b7a;--line:#d8dfe6;--paper:#f3f5f8;--panel:#ffffff;--studio:#e7ecf1;
  --accent:#1857d6;--accent-ink:#ffffff;--accent-soft:#e8effc;--danger:#b3261e;
- --radius:8px;
+ --radius:10px;--panelW:clamp(300px,36vw,400px);
+ --sl:max(10px,env(safe-area-inset-left));--sr:max(10px,env(safe-area-inset-right));
+ --st:max(8px,env(safe-area-inset-top));--sb:max(8px,env(safe-area-inset-bottom));
  font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
 }
 *{box-sizing:border-box}
-html,body{margin:0;height:100%;overflow:hidden;background:var(--studio);color:var(--ink);-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;overflow:hidden;background:var(--studio);color:var(--ink);-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}
 button,input,select{font:inherit;color:inherit}
 button{cursor:pointer}
 button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .num{font-variant-numeric:tabular-nums}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 
-#app{height:100%;display:grid;grid-template-rows:auto minmax(0,1fr) auto}
+/* Yatay düzen: solda sahne, sağda hareket paneli */
+#app{height:100%;display:grid;grid-template-columns:minmax(0,1fr) var(--panelW)}
 
-/* Üst çubuk */
-.bar{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 14px;padding-top:max(10px,env(safe-area-inset-top));background:var(--panel);border-bottom:1px solid var(--line)}
+/* Sahne */
+#view{position:relative;min-width:0;min-height:0;overflow:hidden;background:var(--studio)}
+canvas{position:absolute;inset:0;z-index:0;display:block;width:100%;height:100%;touch-action:none}
+.hud{position:absolute;z-index:2;pointer-events:none;display:flex;gap:8px}
+.hud>*{pointer-events:auto}
+.hud.top{top:var(--st);left:var(--sl);right:10px;justify-content:space-between;align-items:flex-start}
+.chip{padding:8px 12px;border-radius:var(--radius);background:rgba(255,255,255,.88);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);border:1px solid rgba(216,223,230,.9);box-shadow:0 2px 10px rgba(23,33,43,.08)}
 .brand{min-width:0}
-.brand h1{margin:0;font-size:16px;line-height:1.25;font-weight:650;letter-spacing:-.005em}
+.brand h1{margin:0;font-size:15px;line-height:1.2;font-weight:650}
 .brand p{margin:2px 0 0;font-size:12px;line-height:1.3;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .actions{display:flex;gap:8px;flex-shrink:0}
-.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:40px;padding:0 14px;border:1px solid var(--line);border-radius:var(--radius);background:var(--panel);font-size:14px;font-weight:600;line-height:1}
-.btn svg{width:18px;height:18px;flex-shrink:0}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:0 14px;border:1px solid var(--line);border-radius:var(--radius);background:rgba(255,255,255,.92);font-size:14px;font-weight:600;line-height:1}
+.btn svg{width:20px;height:20px;flex-shrink:0}
 .btn:active{background:var(--paper)}
 .btn.solid{background:var(--ink);border-color:var(--ink);color:#fff}
 .btn.solid:active{background:#0e1620}
 .btn.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
 .btn.primary:active{background:#1248b3}
-.btn:disabled{opacity:.55;cursor:default}
-.btn.icon{width:40px;padding:0}
+.btn:disabled{opacity:.5;cursor:default}
+.btn.icon{width:44px;padding:0}
+.btn.round{width:52px;height:52px;min-height:52px;border-radius:50%;padding:0}
+.btn.round svg{width:24px;height:24px}
 
-/* Sahne */
-#view{position:relative;min-height:0;overflow:hidden;background:var(--studio)}
-canvas{display:block;width:100%;height:100%;touch-action:none}
 #loading{position:absolute;inset:0;z-index:5;display:flex;flex-direction:column;gap:12px;align-items:center;justify-content:center;text-align:center;padding:24px;background:var(--studio);font-size:14px;color:var(--muted)}
 #loading.error{color:var(--danger)}
 #loading[hidden]{display:none}
-#toast{position:absolute;left:50%;top:12px;z-index:6;max-width:calc(100% - 28px);transform:translateX(-50%);padding:10px 14px;border-radius:var(--radius);background:var(--ink);color:#fff;font-size:13px;line-height:1.35;box-shadow:0 4px 16px rgba(23,33,43,.25)}
+#toast{position:absolute;left:50%;top:calc(var(--st) + 56px);z-index:6;max-width:calc(100% - 28px);transform:translateX(-50%);padding:10px 14px;border-radius:var(--radius);background:var(--ink);color:#fff;font-size:13px;line-height:1.35;box-shadow:0 4px 16px rgba(23,33,43,.25)}
 #toast[hidden]{display:none}
 
-/* Panel */
-#panel{display:flex;flex-direction:column;gap:10px;height:52dvh;min-height:0;padding:12px 14px;padding-bottom:max(12px,env(safe-area-inset-bottom));background:var(--panel);border-top:1px solid var(--line)}
-.row{display:flex;gap:8px}
+/* Oynatıcı: sahnenin altında yüzen çubuk */
+.dock{left:var(--sl);right:10px;bottom:var(--sb);align-items:center;padding:8px 12px;border-radius:14px;gap:12px;
+ background:rgba(255,255,255,.92);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border:1px solid rgba(216,223,230,.9);box-shadow:0 4px 18px rgba(23,33,43,.12)}
+.transport{display:flex;align-items:center;gap:6px;flex-shrink:0}
+.timeline{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.now{display:flex;justify-content:space-between;align-items:baseline;gap:10px;font-size:12px}
+.now strong{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14px;font-weight:650}
+.now span{flex-shrink:0;color:var(--muted)}
+input[type=range]{width:100%;height:28px;margin:0;accent-color:var(--accent)}
+.opts{display:flex;flex-direction:column;gap:6px;flex-shrink:0}
+.check,.speed{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:13px;color:var(--muted);white-space:nowrap}
+.check{min-height:24px}
+.check input{width:20px;height:20px;margin:0;accent-color:var(--accent)}
+.speed select{height:32px;padding:0 6px;border:1px solid var(--line);border-radius:8px;background:#fff;font-size:13px}
+
+/* Sağ panel */
+#panel{display:flex;flex-direction:column;gap:8px;min-height:0;padding:var(--st) var(--sr) var(--sb) 12px;background:var(--panel);border-left:1px solid var(--line)}
+.row{display:flex;gap:8px;flex-shrink:0}
 .seg{display:flex;flex:0 0 auto;padding:3px;gap:3px;border-radius:var(--radius);background:var(--paper);border:1px solid var(--line)}
-.seg button{min-height:34px;padding:0 16px;border:0;border-radius:6px;background:transparent;font-size:14px;font-weight:600;color:var(--muted)}
+.seg button{min-height:36px;padding:0 14px;border:0;border-radius:7px;background:transparent;font-size:14px;font-weight:600;color:var(--muted)}
 .seg button[aria-pressed="true"]{background:var(--panel);color:var(--ink);box-shadow:0 1px 2px rgba(23,33,43,.18)}
 .search{flex:1;min-width:0;position:relative}
-.search input{width:100%;height:42px;padding:0 12px 0 36px;border:1px solid var(--line);border-radius:var(--radius);background:var(--panel);font-size:14px}
+.search input{width:100%;height:44px;padding:0 10px 0 34px;border:1px solid var(--line);border-radius:var(--radius);background:var(--panel);font-size:14px;user-select:text;-webkit-user-select:text}
 .search input::placeholder{color:#8a97a4}
-.search svg{position:absolute;left:11px;top:50%;width:16px;height:16px;transform:translateY(-50%);color:var(--muted);pointer-events:none}
+.search svg{position:absolute;left:10px;top:50%;width:16px;height:16px;transform:translateY(-50%);color:var(--muted);pointer-events:none}
 
-.tabs{display:flex;gap:4px;overflow-x:auto;flex-shrink:0;margin:0 -14px;padding:0 14px;border-bottom:1px solid var(--line);scrollbar-width:none}
+.tabs{display:flex;gap:6px;overflow-x:auto;flex-shrink:0;padding:0 0 2px;scrollbar-width:none}
 .tabs::-webkit-scrollbar{display:none}
-.tabs button{flex:0 0 auto;min-height:38px;padding:0 10px;border:0;border-bottom:2px solid transparent;background:transparent;font-size:13px;font-weight:600;color:var(--muted);white-space:nowrap}
-.tabs button[aria-pressed="true"]{color:var(--accent);border-bottom-color:var(--accent)}
+.tabs button{flex:0 0 auto;min-height:34px;padding:0 12px;border:1px solid var(--line);border-radius:999px;background:var(--panel);font-size:13px;font-weight:600;color:var(--muted);white-space:nowrap}
+.tabs button[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:#fff}
 
-.list{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;margin:0 -14px;padding:0 14px;scrollbar-width:thin}
+.list{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;margin:0 -4px 0 0;padding-right:4px;scrollbar-width:thin;border-top:1px solid var(--line)}
 .item{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;min-height:46px;padding:0 12px;border:0;border-bottom:1px solid #edf0f3;border-radius:0;background:transparent;text-align:left;font-size:14px}
 .item .name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .item .dur{flex-shrink:0;font-size:12px;color:var(--muted)}
@@ -70,49 +93,64 @@ canvas{display:block;width:100%;height:100%;touch-action:none}
 .item:active{background:var(--paper)}
 .empty{padding:24px 4px;font-size:13px;line-height:1.5;color:var(--muted)}
 
-.player{flex-shrink:0;display:flex;flex-direction:column;gap:8px;padding-top:10px;border-top:1px solid var(--line)}
-.now{display:flex;justify-content:space-between;align-items:baseline;gap:12px;font-size:13px}
-.now strong{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14px;font-weight:650}
-.now span{flex-shrink:0;color:var(--muted)}
-input[type=range]{width:100%;height:24px;margin:0;accent-color:var(--accent)}
-.ctrls{display:flex;align-items:center;gap:8px}
-.ctrls .grow{flex:1}
-.check,.speed{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--muted);white-space:nowrap}
-.check input{width:18px;height:18px;margin:0;accent-color:var(--accent)}
-.speed select{height:36px;padding:0 8px;border:1px solid var(--line);border-radius:var(--radius);background:var(--panel);font-size:13px}
-
-/* Geniş ekran: sahne solda, panel sağda */
-@media (min-width:720px) and (min-aspect-ratio:1/1){
- #app{grid-template-columns:minmax(0,1fr) 380px;grid-template-rows:auto minmax(0,1fr)}
- .bar{grid-column:1 / -1}
- #view{grid-row:2;grid-column:1}
- #panel{grid-row:2;grid-column:2;height:auto;border-top:0;border-left:1px solid var(--line)}
-}
-@media (max-height:560px) and (max-aspect-ratio:1/1){#panel{height:62dvh}}
+/* Çok dar yatay ekranlar */
+@media (max-width:700px){:root{--panelW:280px}.opts{display:none}}
+@media (max-height:340px){.brand p{display:none}.btn.round{width:46px;height:46px;min-height:46px}}
 @media (prefers-reduced-motion:no-preference){.btn,.item,.tabs button{transition:background-color .12s}}
 </style>
 </head>
 <body>
 <div id="app">
- <header class="bar">
-  <div class="brand">
-   <h1>Karakter Önizleme</h1>
-   <p id="info">Model hazırlanıyor</p>
-  </div>
-  <div class="actions">
-   <button id="reset" class="btn icon" type="button" aria-label="Kamerayı sıfırla" title="Kamerayı sıfırla">
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3"/></svg>
-   </button>
-   <button id="save" class="btn solid" type="button" title="Seçili modeli tüm hareketleriyle .glb olarak kaydet">
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7 11l5 5 5-5M5 20h14"/></svg>
-    <span id="saveText">Dışa aktar</span>
-   </button>
-  </div>
- </header>
-
  <main id="view">
   <div id="loading" role="status"><span id="loadingText">Model yükleniyor…</span><button id="retry" class="btn" type="button" hidden>Tekrar dene</button></div>
   <div id="toast" role="status" aria-live="polite" hidden></div>
+
+  <div class="hud top">
+   <div class="brand chip">
+    <h1>Karakter Önizleme</h1>
+    <p id="info">Model hazırlanıyor</p>
+   </div>
+   <div class="actions">
+    <button id="reset" class="btn icon" type="button" aria-label="Kamerayı sıfırla" title="Kamerayı sıfırla">
+     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3"/></svg>
+    </button>
+    <button id="save" class="btn solid" type="button" title="Seçili modeli tüm hareketleriyle .glb olarak kaydet">
+     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7 11l5 5 5-5M5 20h14"/></svg>
+     <span id="saveText">Dışa aktar</span>
+    </button>
+   </div>
+  </div>
+
+  <div class="hud dock" aria-label="Oynatıcı">
+   <div class="transport">
+    <button id="prev" class="btn icon" type="button" aria-label="Önceki hareket" title="Önceki hareket">
+     <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6 5h2v14H6zM20 5v14L9 12z"/></svg>
+    </button>
+    <button id="play" class="btn primary round" type="button" aria-label="Oynat / Duraklat">
+     <svg id="playIcon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4.5v15l12-7.5z"/></svg>
+     <span id="playText" class="sr">Oynat</span>
+    </button>
+    <button id="next" class="btn icon" type="button" aria-label="Sonraki hareket" title="Sonraki hareket">
+     <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M16 5h2v14h-2zM4 5v14l11-7z"/></svg>
+    </button>
+    <button id="stop" class="btn icon" type="button" aria-label="Durdur" title="Durdur">
+     <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="1.5"/></svg>
+    </button>
+   </div>
+   <div class="timeline">
+    <div class="now"><strong id="nowName">Hareket seçin</strong><span id="nowTime" class="num">0,0 / 0,0 sn</span></div>
+    <input id="scrub" type="range" min="0" max="1000" value="0" aria-label="Oynatma konumu">
+   </div>
+   <div class="opts">
+    <label class="check"><span>Döngü</span><input id="loop" type="checkbox" checked></label>
+    <label class="speed"><span>Hız</span>
+     <select id="speed" aria-label="Oynatma hızı">
+      <option value="0.25">0,25x</option><option value="0.5">0,5x</option><option value="0.75">0,75x</option>
+      <option value="1" selected>1x</option><option value="1.5">1,5x</option><option value="2">2x</option>
+     </select>
+    </label>
+   </div>
+  </div>
  </main>
 
  <section id="panel" aria-label="Hareket kütüphanesi">
@@ -126,32 +164,8 @@ input[type=range]{width:100%;height:24px;margin:0;accent-color:var(--accent)}
     <input id="search" type="search" placeholder="Hareket ara" autocomplete="off" aria-label="Hareket ara">
    </label>
   </div>
-
   <div id="tabs" class="tabs" role="group" aria-label="Kategori"></div>
   <div id="list" class="list"></div>
-
-  <div class="player">
-   <div class="now"><strong id="nowName">Hareket seçin</strong><span id="nowTime" class="num">0,0 / 0,0 sn</span></div>
-   <input id="scrub" type="range" min="0" max="1000" value="0" aria-label="Oynatma konumu">
-   <div class="ctrls">
-    <button id="play" class="btn primary" type="button">
-     <svg id="playIcon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4.5v15l12-7.5z"/></svg>
-     <span id="playText">Oynat</span>
-    </button>
-    <button id="stop" class="btn" type="button">
-     <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="1.5"/></svg>
-     <span>Durdur</span>
-    </button>
-    <span class="grow"></span>
-    <label class="check"><input id="loop" type="checkbox" checked><span>Döngü</span></label>
-    <label class="speed"><span>Hız</span>
-     <select id="speed" aria-label="Oynatma hızı">
-      <option value="0.25">0,25x</option><option value="0.5">0,5x</option><option value="0.75">0,75x</option>
-      <option value="1" selected>1x</option><option value="1.5">1,5x</option><option value="2">2x</option>
-     </select>
-    </label>
-   </div>
-  </div>
  </section>
 </div>
 
@@ -212,6 +226,7 @@ const view=$('view'),loading=$('loading'),loadingText=$('loadingText'),retryBtn=
 const info=$('info'),maleBtn=$('male'),femaleBtn=$('female'),saveBtn=$('save'),saveText=$('saveText');
 const tabsEl=$('tabs'),listEl=$('list'),searchEl=$('search');
 const nowName=$('nowName'),nowTime=$('nowTime'),scrub=$('scrub');
+const prevBtn=$('prev'),nextBtn=$('next');
 const playBtn=$('play'),playText=$('playText'),playIcon=$('playIcon'),stopBtn=$('stop'),loopEl=$('loop'),speedEl=$('speed');
 const ICON_PLAY='<path d="M7 4.5v15l12-7.5z"/>';
 const ICON_PAUSE='<rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/>';
@@ -255,7 +270,8 @@ function resize(){
  const w=view.clientWidth,h=view.clientHeight;
  if(!w||!h)return;
  renderer.setSize(w,h,false);
- camera.aspect=w/h;camera.updateProjectionMatrix();
+ camera.aspect=w/h;
+ camera.setViewOffset(w,h,0,Math.round(h*0.08),w,h);camera.updateProjectionMatrix();
 }
 new ResizeObserver(resize).observe(view);
 window.addEventListener('resize',resize);
@@ -272,7 +288,7 @@ function frameModel(root){
  box.getSize(size);box.getCenter(center);
  root.position.x-=center.x;root.position.z-=center.z;root.position.y-=box.min.y;
  const height=Math.max(size.y,0.1);
- targetY=height*0.52;distance=Math.max(height*2.5,2);
+ targetY=height*0.52;distance=Math.max(height*2.4,2);
  camera.near=Math.max(height/1000,0.001);camera.far=height*100;camera.updateProjectionMatrix();
  updateCamera();
 }
@@ -388,12 +404,23 @@ tabsEl.addEventListener('click',e=>{
 });
 searchEl.addEventListener('input',()=>{query=trLower(searchEl.value.trim());renderList()});
 
+function visibleClips(){
+ return clips.filter(c=>(activeCategory==='all'||categoryOf(c.name)===activeCategory)&&(!query||trLower(labelOf(c.name)).includes(query)));
+}
+function stepMotion(dir){
+ const items=visibleClips();if(!items.length)return;
+ const i=items.findIndex(c=>c.name===activeMotion);
+ const n=i<0?(dir>0?0:items.length-1):(i+dir+items.length)%items.length;
+ startMotion(items[n].name);
+}
+prevBtn.addEventListener('click',()=>stepMotion(-1));
+nextBtn.addEventListener('click',()=>stepMotion(1));
 function renderList(){
  listEl.innerHTML='';
  if(!clips.length){
   const d=document.createElement('div');d.className='empty';d.textContent='Hareketler model yüklenince burada listelenir.';listEl.appendChild(d);return;
  }
- const items=clips.filter(c=>(activeCategory==='all'||categoryOf(c.name)===activeCategory)&&(!query||trLower(labelOf(c.name)).includes(query)));
+ const items=visibleClips();
  if(!items.length){
   const d=document.createElement('div');d.className='empty';d.textContent='Eşleşen hareket yok. Aramayı değiştirin ya da başka bir kategori seçin.';listEl.appendChild(d);return;
  }
@@ -441,7 +468,7 @@ function syncPlayer(){
  nowName.textContent=has?labelOf(activeMotion):'Hareket seçin';
  playText.textContent=playing?'Duraklat':'Oynat';
  playIcon.innerHTML=playing?ICON_PAUSE:ICON_PLAY;
- playBtn.disabled=!model||!clips.length;
+ playBtn.disabled=!model||!clips.length;prevBtn.disabled=nextBtn.disabled=!model||!clips.length;
  stopBtn.disabled=!has;scrub.disabled=!activeAction;
  if(!activeAction){scrub.value=0;nowTime.textContent='0,0 / '+fmt(0)+' sn'}
 }
