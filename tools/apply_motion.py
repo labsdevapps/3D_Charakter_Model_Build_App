@@ -7,6 +7,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from retarget_anims import read, write, add, gc, ROOT, OUT
 from motion_engine import Rig, pose, MOVING
 from motion_gait import steady_plan, gait_frames
+from motion_clips import generate
 
 FPS = 30
 # ad: (periyot sn, hiz m/sn, basma orani, govde/kol parametreleri, adim parametreleri)
@@ -72,31 +73,46 @@ def make_clip(rig, name, T, v, beta, extra, plan):
     return times, rot, pos
 
 
+def add_clip(j, b, rig, cname, times, frames):
+    rot = {n: [] for n in MOVING}; pos = []
+    for sp in frames:
+        out, rp = pose(rig, sp)
+        for n in MOVING: rot[n].append(out[n])
+        pos.append(rp)
+    tacc = add(j, b, [[t] for t in times], "SCALAR", True)
+    chans, samps = [], []
+    for n in MOVING:
+        samps.append({"input": tacc, "output": add(j, b, rot[n], "VEC4"), "interpolation": "LINEAR"})
+        chans.append({"sampler": len(samps) - 1, "target": {"node": rig.idx[n], "path": "rotation"}})
+    samps.append({"input": tacc, "output": add(j, b, pos, "VEC3"), "interpolation": "LINEAR"})
+    chans.append({"sampler": len(samps) - 1, "target": {"node": rig.root, "path": "translation"}})
+    names = [a["name"] for a in j["animations"]]
+    if cname not in names: raise SystemExit("Klip bulunamadi: " + cname)
+    j["animations"][names.index(cname)] = {"name": cname, "channels": chans, "samplers": samps}
+
+
 def main():
     sd = read(ROOT / "tools/character.glb")
+    total = 0
     for name in ("male", "female"):
         rig = Rig(str(ROOT / f"tools/body_models/{name}.glb"), sd)
         path = OUT / f"{name}_animated.glb"
         j, b = read(path)
+        total = 0
         for cname, (T, v, beta, extra, plan) in CLIPS.items():
             times, rot, pos = make_clip(rig, cname, T, v, beta, extra, plan)
-            tacc = add(j, b, [[t] for t in times], "SCALAR", True)
-            chans, samps = [], []
-            for n in MOVING:
-                node = rig.idx[n]
-                samps.append({"input": tacc, "output": add(j, b, rot[n], "VEC4"), "interpolation": "LINEAR"})
-                chans.append({"sampler": len(samps) - 1, "target": {"node": node, "path": "rotation"}})
-            samps.append({"input": tacc, "output": add(j, b, pos, "VEC3"), "interpolation": "LINEAR"})
-            chans.append({"sampler": len(samps) - 1, "target": {"node": rig.root, "path": "translation"}})
-            anims = [a for a in j["animations"] if a["name"] != cname]
-            if len(anims) != len(j["animations"]) - 1: raise SystemExit("Klip bulunamadi: " + cname)
-            idx = [a["name"] for a in j["animations"]].index(cname)
-            anims.insert(idx, {"name": cname, "channels": chans, "samplers": samps})
-            j["animations"] = anims
+            fr = None
+            N = round(T * FPS); dt = T / N
+            P = dict(Hc=0.93, fmax=0.995, zoff=0.10, T=T); P.update(extra)
+            fr = gait_frames(rig, steady_plan(T, v, beta, **plan), 0.0, N, dt, P)
+            add_clip(j, b, rig, cname, times, fr); total += 1
+        for cname, (T, frames, ik) in generate(rig).items():
+            N = len(frames) - 1
+            add_clip(j, b, rig, cname, [k * T / N for k in range(N + 1)], frames); total += 1
         b = gc(j, b)
         write(path, j, b)
         print(path.name, len(j["animations"]), "klip,", path.stat().st_size, "byte")
-    print("HAREKET TAMAM: %d klip yenilendi" % len(CLIPS))
+    print("HAREKET TAMAM: %d klip yenilendi" % total)
 
 
 if __name__ == "__main__":
