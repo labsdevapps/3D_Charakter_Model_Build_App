@@ -622,16 +622,20 @@ new GLTFLoader().load('model.glb', (gltf) => {
       UpperArm_L: [[0, -30, 0, -6], [0.2, -60, 0, -6], [0.5, -150, 0, -10], [0.8, -60, 0, -6], [1.0, -30, 0, -6]],
       UpperArm_R: [[0, -30, 0, 6], [0.2, -60, 0, 6], [0.5, -150, 0, 10], [0.8, -60, 0, 6], [1.0, -30, 0, 6]],
     }, [[0, 0.98], [0.2, 0.85], [0.5, 1.12], [0.8, 0.85], [1.0, 0.98]]),
-    Hit: makeClip('Hit', 0.5, {
-      Spine: [[0, 0, 0, 0], [0.1, 22, 0, 0], [0.5, 0, 0, 0]],
-      Chest: [[0, 0, 0, 0], [0.1, 14, 0, 0], [0.5, 0, 0, 0]],
-      Head: [[0, 0, 0, 0], [0.1, 20, 0, 0], [0.5, 0, 0, 0]],
-      UpperArm_L: [[0, 0, 0, 0], [0.1, -25, 0, 0], [0.5, 0, 0, 0]],
-      UpperArm_R: [[0, 0, 0, 0], [0.1, -25, 0, 0], [0.5, 0, 0, 0]],
+    Hit: makeClip('Hit', 0.82, {
+      Spine: [[0, 0, 0, 0], [0.12, 28, 0, 0], [0.28, 12, 0, 0], [0.52, -5, 0, 0], [0.82, 0, 0, 0]],
+      Chest: [[0, 0, 0, 0], [0.12, 18, 0, 0], [0.28, 8, 0, 0], [0.52, -3, 0, 0], [0.82, 0, 0, 0]],
+      Head: [[0, 0, 0, 0], [0.12, 24, 0, 0], [0.28, 12, 0, 0], [0.52, -8, 0, 0], [0.82, 0, 0, 0]],
+      UpperArm_L: [[0, 0, 0, -4], [0.12, -48, 0, -24], [0.28, -24, 0, -12], [0.82, 0, 0, 0]],
+      UpperArm_R: [[0, 0, 0, 4], [0.12, -48, 0, 24], [0.28, -24, 0, 12], [0.82, 0, 0, 0]],
+      LowerArm_L: [[0, 0, 0, 0], [0.12, -38, 0, 0], [0.42, -18, 0, 0], [0.82, 0, 0, 0]],
+      LowerArm_R: [[0, 0, 0, 0], [0.12, -38, 0, 0], [0.42, -18, 0, 0], [0.82, 0, 0, 0]],
     }),
-    Dizzy: makeClip('Dizzy', 1.6, {
-      Head: [[0, 8, 0, 12], [0.4, 8, 0, -12], [0.8, 8, 0, 12], [1.2, 8, 0, -12], [1.6, 8, 0, 12]],
-      Spine: [[0, 0, 0, 3], [0.8, 0, 0, -3], [1.6, 0, 0, 3]],
+    Dizzy: makeClip('Dizzy', 2.4, {
+      Head: [[0, 10, 0, 16], [0.4, 5, 0, -18], [0.8, -3, 0, 16], [1.2, 10, 0, -18], [1.6, 4, 0, 16], [2.0, -4, 0, -14], [2.4, 0, 0, 0]],
+      Spine: [[0, 0, 0, 5], [0.6, 4, 0, -5], [1.2, -2, 0, 6], [1.8, 4, 0, -5], [2.4, 0, 0, 0]],
+      UpperArm_L: [[0, 0, 0, -12], [0.6, -12, 0, -38], [1.2, -8, 0, -12], [1.8, -12, 0, -38], [2.4, 0, 0, 0]],
+      UpperArm_R: [[0, 0, 0, 12], [0.6, -12, 0, 38], [1.2, -8, 0, 12], [1.8, -12, 0, 38], [2.4, 0, 0, 0]],
     }),
   };
   Object.entries(CLIPS).forEach(([n, c]) => { actions[n] = mixer.clipAction(c); });
@@ -764,6 +768,29 @@ new GLTFLoader().load('model.glb', (gltf) => {
     Spine: [0, 0, -3 + 4 * w], Head: [0, 0, 2 - 3 * w],
     UpperArm_L: [-5, 0, 80 + 10 * w], UpperArm_R: [-5, 0, -(80 - 10 * w)], LowerArm_L: [-6, 0, 0], LowerArm_R: [-6, 0, 0] });
   NEWCLIPS.push(poseClip('Balance', 3.0, [[0, bal(0)], [0.5, bal(0.7)], [1.0, bal(1)], [1.5, bal(0)], [2.0, bal(-1)], [2.5, bal(-0.6)], [3.0, bal(0)]]));
+  // Fiziksel tepkiler: düşüşte koruyucu refleks, yerde gevşeme ve yuvarlanmada kol-bacakları toplama.
+  NEWCLIPS.push(
+    poseClip('Fall', 1.0, [
+      [0, {}],
+      [0.18, { legs: [18, 28], Spine: [18, 0, 0], Chest: [10, 0, 0], Head: [14, 0, 0], ...AR(-72, -42, 26) }],
+      [0.42, { legs: [42, 62], Spine: [32, 0, 0], Chest: [18, 0, 0], Head: [18, 0, 0], ...AR(-88, -68, 34) }],
+      [0.72, { legs: [58, 82], Spine: [18, 0, 0], Chest: [8, 0, 0], Head: [8, 0, 0], ...AR(-48, -78, 22) }],
+      [1.0, { legs: [62, 88], Spine: [8, 0, 0], Chest: [4, 0, 0], Head: [4, 0, 0], ...AR(-34, -72, 18) }]
+    ]),
+    poseClip('Death', 1.25, [
+      [0, { legs: [18, 28], Spine: [10, 0, 0], ...AR(-45, -35, 18) }],
+      [0.28, { legs: [45, 72], Spine: [28, 0, 0], Chest: [14, 0, 0], Head: [12, 0, 0], ...AR(-78, -60, 28) }],
+      [0.68, { legs: [72, 98], Spine: [12, 0, 0], Chest: [6, 0, 0], Head: [4, 0, 0], ...AR(-42, -82, 18) }],
+      [1.25, { legs: [76, 102], Spine: [4, 0, 0], Chest: [2, 0, 0], Head: [0, 0, 0], ...AR(-28, -88, 12) }]
+    ]),
+    poseClip('Roll', 1.8, [
+      [0, { legs: [24, 38], Spine: [12, 0, 0], Head: [8, 0, 0], ...AR(-42, -78, 14) }],
+      [0.35, { legs: [70, 94], Spine: [22, 0, 0], Head: [12, 0, 0], ...AR(-26, -92, 10) }],
+      [0.9, { legs: [82, 110], Spine: [8, 0, 0], Head: [4, 0, 0], ...AR(-18, -96, 8) }],
+      [1.35, { legs: [58, 82], Spine: [-8, 0, 0], Head: [-4, 0, 0], ...AR(-34, -72, 12) }],
+      [1.8, { legs: [24, 38], Spine: [0, 0, 0], Head: [0, 0, 0], ...AR(-18, -48, 8) }]
+    ])
+  );
   // Otur: ayaklar yerinde, kalça geriye ve aşağı tabureye iner, gövde öne eğilip doğrulur
   NEWCLIPS.push(poseClip('Sit', 1.1, [[0, {}],
     [0.35, { legs: [38, 55], Spine: [18, 0, 0], Chest: [8, 0, 0], Head: [-4, 0, 0], ...AR(-24, -24, 4) }],
@@ -1534,24 +1561,24 @@ let fxTimers = [];                                       // Düş / Yuvarlan / �
 const clearFx = () => { fxTimers.forEach(clearTimeout); fxTimers = []; };
 const later = (fn, ms) => { fxTimers.push(setTimeout(fn, ms)); };
 const standFromFall = () => { fallDown = false; tumTarget = 0; tumSpeed = 3; };
-const lieDown = (spd) => { fallDown = true; tumTarget = -Math.PI / 2; tumSpeed = spd; active = null; play('Idle'); };
-const recover = () => { standFromFall(); showState(); setOn(active || 'Idle'); };
+const lieDown = (spd, poseName = 'Fall') => { fallDown = true; tumTarget = -Math.PI / 2; tumSpeed = spd; active = null; play(poseName); };
+const recover = () => { standFromFall(); active = null; play('Idle'); showState(); setOn('Idle'); };
 btns.forEach((b) => b.addEventListener('click', () => {
   const a = b.dataset.a;
   if (!TURNS[a]) clearTimeout(seqTimer);                 // dönüş, bekleyen diziyi iptal etmez
   if (a === 'Death') {                                   // ölüm: aç/kapa
     clearFx();
     if (fallDown) { recover(); }
-    else { lieDown(3); stateEl.textContent = 'Yere düştü'; setOn('Death'); }
+    else { lieDown(3, 'Death'); stateEl.textContent = 'Yere düştü'; setOn('Death'); }
     return;
   }
   if (a === 'Fall') {                                    // düş, 2 sn sonra kalk
-    clearFx(); lieDown(4); stateEl.textContent = 'Düşüyor'; setOn('Fall');
+    clearFx(); lieDown(4, 'Fall'); stateEl.textContent = 'Düşüyor'; setOn('Fall');
     later(recover, 2000);
     return;
   }
   if (a === 'Roll') {                                    // yere yat, gövde ekseninde bir tur dön, kalk
-    clearFx(); lieDown(5); stateEl.textContent = 'Yuvarlanıyor'; setOn('Roll');
+    clearFx(); lieDown(5, 'Roll'); stateEl.textContent = 'Yuvarlanıyor'; setOn('Roll');
     later(() => { if (!turnRad) { turnRad = 2 * Math.PI; turnSpeed = 6; } }, 450);
     later(recover, 2100);
     return;
@@ -1618,7 +1645,7 @@ function runSeq(list, i = 0) {
   if (i + 1 < list.length) seqTimer = setTimeout(runSeq, list[i][1], list, i + 1);
   else { active = nm === 'Idle' ? null : nm; setOn(active || 'Idle'); }   // dizi bitince buton gerçek duruma uyar
 }   // [derece, derece/sn]
-const HOLD = new Set(['Sit', 'Crouch', 'Kneel', 'PickUp']);        // son pozda kalır
+const HOLD = new Set(['Sit', 'Crouch', 'Kneel', 'PickUp', 'Fall', 'Death', 'Roll']);        // son pozda kalır
 const ONESHOT = new Set(['Jump', 'OneLegHop', 'Hit', 'Attack', 'Defend', 'StandUp', 'PutDown', 'Handshake', 'Wave', 'DoorOpen', 'DoorClose', 'Eat', 'Drink', 'Push', 'FwdJump', 'LongJump', 'Hurdle', 'LandJump', 'StepOver', 'Climb', 'Turn90L', 'Turn90R', 'Turn180', 'Turn360', 'Turn45L', 'Turn45R', 'RunTurn', 'Pivot', 'StandTurn', 'Start', 'Stop', 'ToRun', 'ToWalk', 'Halt', 'Accel', 'StepBack', 'OneStep', 'ShortStep', 'Recover', 'Slip']);               // bir kez oynar, sonra Boşta'ya döner
 // ---------- hareket eşyaları: elma, bardak, kutu, kapı (yalnızca ilgili hareket sırasında görünür) ----------
 const propMat = (c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.6 });
