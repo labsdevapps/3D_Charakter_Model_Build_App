@@ -195,7 +195,8 @@ input[type=range]{width:100%;height:28px;margin:0;accent-color:var(--accent)}
   <div id="list" class="list"></div>
   </div>
   <div id="charView" hidden>
-   <div class="group"><h2>Ten rengi</h2><div id="skinSw" class="swatches"></div></div>
+   <div class="group"><h2>Ten rengi</h2><div id="skinSw" class="swatches"></div>
+    <div class="chips" style="margin-top:10px"><button id="skinTexBtn" type="button" aria-pressed="true">Cilt dokusu</button></div></div>
    <div class="group"><h2>Saç</h2>
     <div id="hairStyles" class="chips"></div>
     <div class="sub">Saç rengi</div><div id="hairSw" class="swatches"></div>
@@ -609,7 +610,7 @@ const CLOTH_COL=['#f2f2f2','#17181c','#b3261e','#2a5db0','#2e7d4f','#e0a31a','#7
 const HAIR_STYLES=[['none','Yok'],['short','Kısa'],['long','Uzun'],['pony','At kuyruğu'],['bun','Topuz'],['afro','Kabarık']];
 const KEYS=['height','shoulder','arm','leg','head','eye','jaw'];
 const DEF={skin:'#e0ac84',height:100,shoulder:100,arm:100,leg:100,head:100,eye:100,jaw:100,
- hairStyle:'short',hair:'#3b2415',clothes:true,top:'#2a5db0',bottom:'#2b2f3a',shoes:'#f2f2f2'};
+ hairStyle:'short',hair:'#3b2415',clothes:true,skinTex:true,top:'#2a5db0',bottom:'#2b2f3a',shoes:'#f2f2f2'};
 let ch=Object.assign({},DEF);
 try{Object.assign(ch,JSON.parse(localStorage.getItem('karakter')||'{}'))}catch(e){}
 let baseH=1;
@@ -617,6 +618,30 @@ const bones={};
 let headBox=null,hairRoot=null,hairStyleNow='',bodyMeshes=[];
 const hairMat=new THREE.MeshStandardMaterial({color:0x3b2415,roughness:.85,side:THREE.DoubleSide});
 
+const texLoader=new THREE.TextureLoader();
+function loadTex(url,srgb){
+ const t=texLoader.load(url);
+ t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(10,10);t.anisotropy=4;
+ if(srgb)t.colorSpace=THREE.SRGBColorSpace;
+ return t;
+}
+const skinMaps={map:loadTex('./textures/skin_detail.jpg',true),normalMap:loadTex('./textures/skin_normal.jpg',false),roughnessMap:loadTex('./textures/skin_rough.jpg',false)};
+let skinTexApplied=null;
+function applySkinTex(){
+ if(skinTexApplied===ch.skinTex)return;
+ skinTexApplied=ch.skinTex;
+ for(const o of bodyMeshes){
+  (Array.isArray(o.material)?o.material:[o.material]).forEach(m=>{
+   if(!m)return;
+   m.map=ch.skinTex?skinMaps.map:null;
+   m.normalMap=ch.skinTex?skinMaps.normalMap:null;
+   m.roughnessMap=ch.skinTex?skinMaps.roughnessMap:null;
+   m.roughness=ch.skinTex?1:0.9;
+   if(m.normalScale)m.normalScale.set(0.5,0.5);
+   m.needsUpdate=true;
+  });
+ }
+}
 function indexBones(){
  for(const k in bones)delete bones[k];
  if(!model)return;
@@ -632,7 +657,7 @@ function groupOf(name){
  return 0;
 }
 function prepareBody(){
- bodyMeshes=[];headBox=new THREE.Box3();
+ bodyMeshes=[];skinTexApplied=null;headBox=new THREE.Box3();
  model.updateMatrixWorld(true);
  const v=new THREE.Vector3();
  const pv=new THREE.Vector3();if(bones['pelvisL'])bones['pelvisL'].getWorldPosition(pv);
@@ -702,7 +727,7 @@ function rebuildHair(){
 
 function applyChar(){
  if(!model)return;
- paintBody();
+ paintBody();applySkinTex();
  hairMat.color.set(ch.hair);rebuildHair();
  const h=ch.height/100,l=ch.leg/100;
  player.scale.setScalar(h);
@@ -720,6 +745,7 @@ function applyChar(){
  for(const [el,key] of SW)el.querySelectorAll('.sw[data-c]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.c===ch[key])));
  hairStylesEl.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.s===ch.hairStyle)));
  clothesOn.setAttribute('aria-pressed',String(ch.clothes));
+ skinTexBtn.setAttribute('aria-pressed',String(ch.skinTex));
  try{localStorage.setItem('karakter',JSON.stringify(ch))}catch(e){}
 }
 
@@ -745,6 +771,8 @@ for(const [k,label] of HAIR_STYLES){
  const b=document.createElement('button');b.type='button';b.dataset.s=k;b.textContent=label;hairStylesEl.appendChild(b);
 }
 hairStylesEl.addEventListener('click',e=>{const b=e.target.closest('[data-s]');if(b){ch.hairStyle=b.dataset.s;applyChar()}});
+const skinTexBtn=$('skinTexBtn');
+skinTexBtn.addEventListener('click',()=>{ch.skinTex=!ch.skinTex;applyChar()});
 clothesOn.addEventListener('click',()=>{ch.clothes=!ch.clothes;applyChar()});
 for(const k of KEYS){
  $('s_'+k).addEventListener('input',e=>{ch[k]=Number(e.target.value);applyChar()});
@@ -753,7 +781,7 @@ $('resetChar').addEventListener('click',()=>{ch=Object.assign({},DEF);applyChar(
 $('randChar').addEventListener('click',()=>{
  const r=(a,b)=>Math.round(a+Math.random()*(b-a)),pick=arr=>arr[r(0,arr.length-1)];
  ch={skin:pick(SKINS),height:r(92,108),shoulder:r(88,115),arm:r(92,108),leg:r(92,108),head:r(92,110),eye:r(90,120),jaw:r(92,112),
-  hairStyle:pick(HAIR_STYLES)[0],hair:pick(HAIR_COL),clothes:true,top:pick(CLOTH_COL),bottom:pick(CLOTH_COL),shoes:pick(CLOTH_COL)};
+  hairStyle:pick(HAIR_STYLES)[0],hair:pick(HAIR_COL),clothes:true,skinTex:ch.skinTex,top:pick(CLOTH_COL),bottom:pick(CLOTH_COL),shoes:pick(CLOTH_COL)};
  applyChar();
 });
 const modeMotion=$('modeMotion'),modeChar=$('modeChar');
