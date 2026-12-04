@@ -157,10 +157,11 @@
     <section class="menuGroup"><h3>Seviye ve denge</h3><div class="seg">
       <button data-a="Crouch">Çömel</button><button data-a="Kneel">Diz çök</button>
       <button data-a="Fall">Düş / kalk</button><button data-a="Balance">Denge kur</button>
+      <button data-a="StandUp">Ayağa kalk</button>
     </div></section>
     <section class="menuGroup"><h3>Etkileşim ve günlük eylemler</h3><div class="seg">
       <button data-a="PickUp">Nesne al</button><button data-a="PutDown">Nesne bırak</button>
-      <button data-a="Push">İt / çek</button><button data-a="StandUp">Ayağa kalk</button>
+      <button data-a="Push">İt / çek</button>
       <button data-a="DoorOpen">Kapı aç</button><button data-a="DoorClose">Kapı kapat</button>
       <button data-a="Eat">Yemek ye</button><button data-a="Drink">Su iç</button>
       <button data-a="Handshake">El sıkışma</button><button data-a="Wave">Selamlama</button>
@@ -241,7 +242,7 @@ const actions = {};
 const mats = {};            // yalnızca iskelet malzemeleri (bone, teeth)
 const LABEL = { Idle: 'Boşta', Walk: 'Yürüyor', Run: 'Koşuyor', Sit: 'Oturuyor', WalkBack: 'Geri yürüyor', Jump: 'Zıplıyor', Crouch: 'Çömeliyor', Kneel: 'Diz çöküyor', Balance: 'Denge kuruyor', Hit: 'Darbe alıyor', Attack: 'Saldırıyor', Dizzy: 'Sersemliyor', March: 'Yerinde sayıyor', SlowWalk: 'Yavaş yürüyor', FastWalk: 'Hızlı yürüyor', LightRun: 'Hafif koşuyor', Jog: 'Jogging yapıyor', Sprint: 'Sprint atıyor', BackRun: 'Geri koşuyor', StandUp: 'Ayağa kalkıyor', CrouchWalk: 'Çömelerek ilerliyor', HalfCrouchWalk: 'Yarı çömelmiş yürüyor', Waddle: 'Paytak yürüyor', SideR: 'Sağa yan yürüyor', SideL: 'Sola yan yürüyor', PickUp: 'Nesneyi alıyor', PutDown: 'Nesneyi bırakıyor', DoorOpen: 'Kapıyı açıyor', DoorClose: 'Kapıyı kapatıyor', Eat: 'Yiyor', Drink: 'Su içiyor', Handshake: 'El sıkışıyor', Wave: 'Selam veriyor', Defend: 'Savunuyor', Push: 'İtiyor', BounceWalk: 'Sıçrayarak yürüyor', CrossWalk: 'Çapraz yürüyor', TipWalk: 'Parmak ucunda yürüyor', HeelWalk: 'Topukta yürüyor', LimpWalk: 'Aksayarak yürüyor', MixStep: 'Yana karışık adım atıyor', CrossStep: 'Çapraz adım atıyor', SideRun: 'Yan koşuyor', Hop: 'Sekerek ilerliyor', OneLegHop: 'Tek ayakla sıçrıyor', FwdJump: 'İleri atlıyor', LongJump: 'Uzun atlıyor', Hurdle: 'Engel aşıyor', LandJump: 'Atlayıp iniyor', Crawl: 'Emekliyor', Prone: 'Sürünüyor', KneelWalk: 'Dizleri üzerinde ilerliyor', StairUp: 'Merdiven çıkıyor', StairDown: 'Merdiven iniyor', SlopeUp: 'Yokuş çıkıyor', SlopeDown: 'Yokuş iniyor', Rough: 'Engebeli zeminde yürüyor', StepOver: 'Engel aşıyor', Climb: 'Tırmanıyor', Sneak: 'Eğilerek geçiyor', ShortStep: 'Adım atıyor', OneStep: 'Adım atıyor', Recover: 'Toparlanıyor', Slip: 'Toparlanıyor', Death: 'Yere düşüyor', Turn90L: 'Sola dönüyor (90°)', Turn90R: 'Sağa dönüyor (90°)', Turn180: 'Geri dönüyor (180°)', Turn360: 'Kendi etrafında dönüyor', Turn45L: 'Yürürken sola yöneliyor', Turn45R: 'Yürürken sağa yöneliyor', RunTurn: 'Koşarken yön değiştiriyor', Pivot: 'Pivot dönüşü yapıyor', StandTurn: 'Durup yön değiştiriyor' };
 
-Object.assign(LABEL, { Start: 'Yürümeye başlıyor', Stop: 'Duruyor', ToRun: 'Koşuya geçiyor', ToWalk: 'Yürüyüşe geçiyor', Halt: 'Koşudan duruyor', Accel: 'Hızlanıp yavaşlıyor', StepBack: 'Geri adım alıyor', Recover: 'Dengesini topluyor', Slip: 'Kayıp toparlanıyor' });
+Object.assign(LABEL, { Start: 'Yürümeye başlıyor', Stop: 'Duruyor', ToRun: 'Koşuya geçiyor', ToWalk: 'Yürüyüşe geçiyor', Halt: 'Koşudan duruyor', Accel: 'Hızlanıp yavaşlıyor', StepBack: 'Geri adım alıyor', Recover: 'Dengesini topluyor', Slip: 'Kayma sonrası toparlanıyor', Fall: 'Düşüyor', Roll: 'Yerde yuvarlanıyor' });
 // Otur animasyonu GLB'de yok: kemiklerden kod ile üretiliyor.
 // Model +Z'ye bakıyor; uyluk -X ile öne, baldır +X ile geri döner.
 function q(x, y, z) { return new THREE.Quaternion().setFromEuler(new THREE.Euler(x, y, z)); }
@@ -1565,7 +1566,6 @@ const lieDown = (spd, poseName = 'Fall') => { fallDown = true; tumTarget = -Math
 const recover = () => { standFromFall(); active = null; play('Idle'); showState(); setOn('Idle'); };
 btns.forEach((b) => b.addEventListener('click', () => {
   const a = b.dataset.a;
-  if (!TURNS[a]) clearTimeout(seqTimer);                 // dönüş, bekleyen diziyi iptal etmez
   if (a === 'Death') {                                   // ölüm: aç/kapa
     clearFx();
     if (fallDown) { recover(); }
@@ -1584,11 +1584,6 @@ btns.forEach((b) => b.addEventListener('click', () => {
     return;
   }
   if (fallDown) { clearFx(); standFromFall(); }          // yerdeyken başka hareket seçilirse önce kalk
-  if (SEQ[a]) {
-    active = null; runSeq(SEQ[a]);
-    setOn('Idle');
-    return;
-  }
   if (a === 'StandUp' && (!current || current.getClip().name !== 'Sit')) {   // oturmadan kalkılmaz
     stateEl.textContent = 'Zaten ayakta'; later(showState, 1200); return;
   }
@@ -1632,21 +1627,22 @@ addEventListener('resize', resize);
 const SPEED = { Walk: 1.6, Run: 4.2, WalkBack: -1.6, SlowWalk: 0.96, FastWalk: 2.24, LightRun: 2.94, Jog: 3.57, Sprint: 5.46, BackRun: -4.2, CrouchWalk: 0.96, HalfCrouchWalk: 1.4, Waddle: 1.2, BounceWalk: 1.6, CrossWalk: 1.2, TipWalk: 1.6, HeelWalk: 1.6, LimpWalk: 1.36, Hop: 1.2, FwdJump: 2.0, LongJump: 3.0, Hurdle: 2.0, Crawl: 0.96, Prone: 0.64, KneelWalk: 1.28, StairUp: 1.44, StairDown: 1.44, SlopeUp: 1.6, SlopeDown: 1.6, Rough: 1.28, Sneak: 1.28, StepOver: 0, Climb: 0 };
 const SIDE = { SideR: 1.2, SideL: -1.2, CrossWalk: 1.2, MixStep: 0.6, CrossStep: 0.8, SideRun: 2.8 };                 // yan yürüme: zemin yatay kayar
 let turnRad = 0, turnSpeed = 0;                          // dönüş: kalan açı ve hız (radyan/sn)
-const TURNS = {};                                        // eski yerinde dönüş tablosu artık boş: dönüşler kendi klibi + YAW ile çalışır
 let yawBase = 0;                                         // yön değiştiren klip başlarken gövdenin açısı (radyan)
 const CONT = { Turn45L: 'Walk', Turn45R: 'Walk', RunTurn: 'Run', Start: 'Walk', ToRun: 'Run', ToWalk: 'Walk', Accel: 'Walk' };   // tek seferlik dönüş bitince devam eden klip
-let seqTimer = null;
 let tumTarget = 0, tumSpeed = 0, fallDown = false;      // gövdeyi (player) öne/arkaya yatırma: hedef açı ve hız
-// Zamanlı diziler: [hareket, sonraki adıma kadar bekleme ms]
-const SEQ = {};   // geçişler artık kendi klipleri (buildTransitions); zamanlı dizi gerekmiyor
-function runSeq(list, i = 0) {
-  const nm = list[i][0];
-  play(nm);
-  if (i + 1 < list.length) seqTimer = setTimeout(runSeq, list[i][1], list, i + 1);
-  else { active = nm === 'Idle' ? null : nm; setOn(active || 'Idle'); }   // dizi bitince buton gerçek duruma uyar
-}   // [derece, derece/sn]
-const HOLD = new Set(['Sit', 'Crouch', 'Kneel', 'PickUp', 'Fall', 'Death', 'Roll']);        // son pozda kalır
-const ONESHOT = new Set(['Jump', 'OneLegHop', 'Hit', 'Attack', 'Defend', 'StandUp', 'PutDown', 'Handshake', 'Wave', 'DoorOpen', 'DoorClose', 'Eat', 'Drink', 'Push', 'FwdJump', 'LongJump', 'Hurdle', 'LandJump', 'StepOver', 'Climb', 'Turn90L', 'Turn90R', 'Turn180', 'Turn360', 'Turn45L', 'Turn45R', 'RunTurn', 'Pivot', 'StandTurn', 'Start', 'Stop', 'ToRun', 'ToWalk', 'Halt', 'Accel', 'StepBack', 'OneStep', 'ShortStep', 'Recover', 'Slip']);               // bir kez oynar, sonra Boşta'ya döner
+// HOLD: klip tamamlandığında son pozu korur; kullanıcı başka hareket seçene kadar bekler.
+const HOLD = new Set([
+  'Sit', 'Crouch', 'Kneel', 'PickUp', 'Fall', 'Death', 'Roll'
+]);
+// ONESHOT: bir kez oynar; bitince CONT varsa yürüyüş/koşuya, yoksa Boşta'ya döner.
+const ONESHOT = new Set([
+  'Jump', 'OneLegHop', 'Hit', 'Attack', 'Defend', 'StandUp', 'PutDown',
+  'Handshake', 'Wave', 'DoorOpen', 'DoorClose', 'Eat', 'Drink', 'Push',
+  'FwdJump', 'LongJump', 'Hurdle', 'LandJump', 'StepOver', 'Climb',
+  'Turn90L', 'Turn90R', 'Turn180', 'Turn360', 'Turn45L', 'Turn45R',
+  'RunTurn', 'Pivot', 'StandTurn', 'Start', 'Stop', 'ToRun', 'ToWalk',
+  'Halt', 'Accel', 'StepBack', 'OneStep', 'ShortStep', 'Recover', 'Slip'
+]);
 // ---------- hareket eşyaları: elma, bardak, kutu, kapı (yalnızca ilgili hareket sırasında görünür) ----------
 const propMat = (c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.6 });
 const apple = new THREE.Mesh(new THREE.SphereGeometry(0.045, 16, 12), propMat(0xc0392b));
