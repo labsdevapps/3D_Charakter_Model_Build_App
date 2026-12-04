@@ -238,7 +238,16 @@ scene.add(stool);
 const player = new THREE.Group();
 scene.add(player);
 let mixer = null, current = null, modelRoot = null;
-const actions = {};
+// GLB'de (model.glb) bulunan klipler kod tarafından üzerine yazılmaz.
+// Böylece Blender'da yapılan düzenlemeler korunur. timeScale gibi ayarlar yine uygulanır.
+const glbClipNames = new Set();
+const actions = new Proxy({}, {
+  set(target, key, value) {
+    if (glbClipNames.has(key) && key in target) return true;
+    target[key] = value;
+    return true;
+  },
+});
 const mats = {};            // yalnızca iskelet malzemeleri (bone, teeth)
 const LABEL = { Idle: 'Boşta', Walk: 'Yürüyor', Run: 'Koşuyor', Sit: 'Oturuyor', WalkBack: 'Geri yürüyor', Jump: 'Zıplıyor', Crouch: 'Çömeliyor', Kneel: 'Diz çöküyor', Balance: 'Denge kuruyor', Hit: 'Darbe alıyor', Attack: 'Saldırıyor', Dizzy: 'Sersemliyor', March: 'Yerinde sayıyor', SlowWalk: 'Yavaş yürüyor', FastWalk: 'Hızlı yürüyor', LightRun: 'Hafif koşuyor', Jog: 'Jogging yapıyor', Sprint: 'Sprint atıyor', BackRun: 'Geri koşuyor', StandUp: 'Ayağa kalkıyor', CrouchWalk: 'Çömelerek ilerliyor', HalfCrouchWalk: 'Yarı çömelmiş yürüyor', Waddle: 'Paytak yürüyor', SideR: 'Sağa yan yürüyor', SideL: 'Sola yan yürüyor', PickUp: 'Nesneyi alıyor', PutDown: 'Nesneyi bırakıyor', DoorOpen: 'Kapıyı açıyor', DoorClose: 'Kapıyı kapatıyor', Eat: 'Yiyor', Drink: 'Su içiyor', Handshake: 'El sıkışıyor', Wave: 'Selam veriyor', Defend: 'Savunuyor', Push: 'İtiyor', BounceWalk: 'Sıçrayarak yürüyor', CrossWalk: 'Çapraz yürüyor', TipWalk: 'Parmak ucunda yürüyor', HeelWalk: 'Topukta yürüyor', LimpWalk: 'Aksayarak yürüyor', MixStep: 'Yana karışık adım atıyor', CrossStep: 'Çapraz adım atıyor', SideRun: 'Yan koşuyor', Hop: 'Sekerek ilerliyor', OneLegHop: 'Tek ayakla sıçrıyor', FwdJump: 'İleri atlıyor', LongJump: 'Uzun atlıyor', Hurdle: 'Engel aşıyor', LandJump: 'Atlayıp iniyor', Crawl: 'Emekliyor', Prone: 'Sürünüyor', KneelWalk: 'Dizleri üzerinde ilerliyor', StairUp: 'Merdiven çıkıyor', StairDown: 'Merdiven iniyor', SlopeUp: 'Yokuş çıkıyor', SlopeDown: 'Yokuş iniyor', Rough: 'Engebeli zeminde yürüyor', StepOver: 'Engel aşıyor', Climb: 'Tırmanıyor', Sneak: 'Eğilerek geçiyor', ShortStep: 'Adım atıyor', OneStep: 'Adım atıyor', Recover: 'Toparlanıyor', Slip: 'Toparlanıyor', Death: 'Yere düşüyor', Turn90L: 'Sola dönüyor (90°)', Turn90R: 'Sağa dönüyor (90°)', Turn180: 'Geri dönüyor (180°)', Turn360: 'Kendi etrafında dönüyor', Turn45L: 'Yürürken sola yöneliyor', Turn45R: 'Yürürken sağa yöneliyor', RunTurn: 'Koşarken yön değiştiriyor', Pivot: 'Pivot dönüşü yapıyor', StandTurn: 'Durup yön değiştiriyor' };
 
@@ -591,7 +600,7 @@ new GLTFLoader().load('model.glb', (gltf) => {
     active = null; play('Idle');
     btns.forEach((x) => x.classList.toggle('on', x.dataset.a === 'Idle'));
   });
-  gltf.animations.forEach((c) => { actions[c.name] = mixer.clipAction(c); });
+  gltf.animations.forEach((c) => { actions[c.name] = mixer.clipAction(c); glbClipNames.add(c.name); });
   // Pozlardan klip üretici (açılar derece, [t, x, y, z]). Belirtilmeyen kemikler nötr kalır.
   const DEG = Math.PI / 180;
   const POSE_BONES = ['Spine', 'Chest', 'Neck', 'Head', 'UpperArm_L', 'UpperArm_R', 'LowerArm_L', 'LowerArm_R', 'UpperLeg_L', 'UpperLeg_R', 'LowerLeg_L', 'LowerLeg_R'];
