@@ -404,8 +404,10 @@ tabsEl.addEventListener('click',e=>{
 });
 searchEl.addEventListener('input',()=>{query=trLower(searchEl.value.trim());renderList()});
 
+const ORDER=Object.keys(MOTIONS);
+const orderOf=n=>{const i=ORDER.indexOf(n);return i<0?999:i};
 function visibleClips(){
- return clips.filter(c=>(activeCategory==='all'||categoryOf(c.name)===activeCategory)&&(!query||trLower(labelOf(c.name)).includes(query)));
+ return clips.filter(c=>(activeCategory==='all'||categoryOf(c.name)===activeCategory)&&(!query||trLower(labelOf(c.name)).includes(query))).sort((a,b)=>orderOf(a.name)-orderOf(b.name));
 }
 function stepMotion(dir){
  const items=visibleClips();if(!items.length)return;
