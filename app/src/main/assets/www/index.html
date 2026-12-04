@@ -453,13 +453,13 @@ async function exportModel(fmt) {
   try {
     if (fmt === 'obj') {
       const wrap = { traverse: (cb) => keep.forEach((o) => o.traverse((c) => { if (shownChain(c, o)) cb(c); })) };
-      return saveFile('karakter.obj', new OBJExporter().parse(wrap), 'text/plain');
+      return saveFile('character.obj', new OBJExporter().parse(wrap), 'text/plain');
     }
     const bin = fmt === 'glb';
     const clips = Object.values(actions).map((a) => a.getClip());
     const out = await new Promise((res, rej) => new GLTFExporter().parse(scene, res, rej,
       { binary: bin, onlyVisible: true, animations: clips }));
-    return saveFile('karakter.' + fmt, bin ? out : JSON.stringify(out),
+    return saveFile('character.' + fmt, bin ? out : JSON.stringify(out),
       bin ? 'model/gltf-binary' : 'model/gltf+json');
   } finally {
     changed.forEach((o) => { o.visible = true; });
