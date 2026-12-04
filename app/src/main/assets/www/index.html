@@ -93,6 +93,22 @@ input[type=range]{width:100%;height:28px;margin:0;accent-color:var(--accent)}
 .item:active{background:var(--paper)}
 .empty{padding:24px 4px;font-size:13px;line-height:1.5;color:var(--muted)}
 
+/* Karakter paneli */
+.modes{width:100%}.modes button{flex:1}
+#charView{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;display:flex;flex-direction:column;gap:14px;padding:4px 4px 8px 0}
+#charView[hidden],#motionView[hidden]{display:none}
+#motionView{flex:1;min-height:0;display:flex;flex-direction:column;gap:8px}
+.group h2{margin:0 0 8px;font-size:13px;font-weight:650;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
+.swatches{display:flex;flex-wrap:wrap;gap:8px}
+.sw{width:40px;height:40px;border-radius:50%;border:2px solid var(--line);padding:0}
+.sw[aria-pressed="true"]{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent-soft),0 0 0 4px var(--accent)}
+.sw.custom{display:flex;align-items:center;justify-content:center;background:conic-gradient(red,yellow,lime,cyan,blue,magenta,red);position:relative;overflow:hidden}
+.sw.custom input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
+.sl{display:grid;grid-template-columns:1fr auto;align-items:center;gap:0 8px;margin-bottom:6px;font-size:13px}
+.sl span.v{color:var(--muted)}
+.sl input{grid-column:1/-1}
+.charBtns{display:flex;gap:8px}
+.charBtns .btn{flex:1}
 /* Çok dar yatay ekranlar */
 @media (max-width:700px){:root{--panelW:280px}.opts{display:none}}
 @media (max-height:340px){.brand p{display:none}.btn.round{width:46px;height:46px;min-height:46px}}
@@ -154,6 +170,11 @@ input[type=range]{width:100%;height:28px;margin:0;accent-color:var(--accent)}
  </main>
 
  <section id="panel" aria-label="Hareket kütüphanesi">
+  <div class="row"><div class="seg modes" role="group" aria-label="Mod">
+   <button id="modeMotion" type="button" aria-pressed="true">Hareketler</button>
+   <button id="modeChar" type="button" aria-pressed="false">Karakter</button>
+  </div></div>
+  <div id="motionView">
   <div class="row">
    <div class="seg" role="group" aria-label="Model">
     <button id="male" type="button" aria-pressed="true">Erkek</button>
@@ -166,6 +187,18 @@ input[type=range]{width:100%;height:28px;margin:0;accent-color:var(--accent)}
   </div>
   <div id="tabs" class="tabs" role="group" aria-label="Kategori"></div>
   <div id="list" class="list"></div>
+  </div>
+  <div id="charView" hidden>
+   <div class="group"><h2>Ten rengi</h2><div id="skinSw" class="swatches"></div></div>
+   <div class="group"><h2>Vücut oranları</h2>
+    <label class="sl"><span>Boy</span><span class="v num" id="v_height"></span><input id="s_height" type="range" min="85" max="115" value="100"></label>
+    <label class="sl"><span>Omuz genişliği</span><span class="v num" id="v_shoulder"></span><input id="s_shoulder" type="range" min="80" max="125" value="100"></label>
+    <label class="sl"><span>Kol boyutu</span><span class="v num" id="v_arm"></span><input id="s_arm" type="range" min="85" max="115" value="100"></label>
+    <label class="sl"><span>Bacak boyutu</span><span class="v num" id="v_leg"></span><input id="s_leg" type="range" min="85" max="115" value="100"></label>
+    <label class="sl"><span>Baş boyutu</span><span class="v num" id="v_head"></span><input id="s_head" type="range" min="85" max="120" value="100"></label>
+   </div>
+   <div class="charBtns"><button id="randChar" class="btn" type="button">Rastgele</button><button id="resetChar" class="btn" type="button">Sıfırla</button></div>
+  </div>
  </section>
 </div>
 
@@ -333,6 +366,9 @@ async function loadBody(type){
   activeMotion='';
   renderList();
   frameModel(model);
+  model.userData.baseY=model.position.y;
+  baseH=Math.max(new THREE.Box3().setFromObject(model).getSize(new THREE.Vector3()).y,0.1);
+  indexBones();applyChar();
   loading.hidden=true;
   info.textContent=(type==='male'?'Erkek':'Kadın')+' model, '+clips.length+' hareket';
   const idle=clips.find(c=>c.name==='Idle')||clips[0];
@@ -351,7 +387,7 @@ retryBtn.addEventListener('click',()=>loadBody(currentType));
 
 $('reset').addEventListener('click',()=>{
  yaw=0.35;pitch=0.08;
- if(model)frameModel(model);
+ if(model){targetY=baseH*0.52;distance=Math.max(baseH*2.4,2)}
  updateCamera();
 });
 
@@ -547,6 +583,64 @@ saveBtn.addEventListener('click',async()=>{
   if(resume)startMotion(resume);else syncPlayer();
  }
 });
+
+/* ---------- Karakter oluşturucu ---------- */
+const SKINS=['#f1d3b8','#e0ac84','#c68642','#8d5524','#5c3a21','#3d2616','#3d3836'];
+const DEF={skin:'#3d3836',height:100,shoulder:100,arm:100,leg:100,head:100};
+let ch=Object.assign({},DEF);
+try{Object.assign(ch,JSON.parse(localStorage.getItem('karakter')||'{}'))}catch(e){}
+let baseH=1;
+const bones={};
+function indexBones(){
+ for(const k in bones)delete bones[k];
+ if(!model)return;
+ model.traverse(o=>{if(o.isBone)bones[o.name]=o});
+}
+function setBone(names,v){names.forEach(n=>{const b=bones[n];if(b)b.scale.setScalar(v)})}
+function applyChar(){
+ if(!model)return;
+ const c=new THREE.Color(ch.skin);
+ model.traverse(o=>{if(o.isMesh){(Array.isArray(o.material)?o.material:[o.material]).forEach(m=>{if(m&&m.color)m.color.copy(c)})}});
+ const h=ch.height/100,l=ch.leg/100;
+ player.scale.setScalar(h);
+ setBone(['clavicle.L','clavicle.R'],ch.shoulder/100);
+ setBone(['upperarm01.L','upperarm01.R'],ch.arm/100);
+ setBone(['upperleg01.L','upperleg01.R'],l);
+ setBone(['head'],ch.head/100);
+ /* bacak uzayınca ayaklar yerde kalsın */
+ model.position.y=model.userData.baseY+(l-1)*0.47*baseH;
+ for(const k of ['height','shoulder','arm','leg','head']){
+  $('s_'+k).value=ch[k];$('v_'+k).textContent='%'+ch[k];
+ }
+ skinSw.querySelectorAll('.sw[data-c]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.c===ch.skin)));
+ try{localStorage.setItem('karakter',JSON.stringify(ch))}catch(e){}
+}
+const skinSw=$('skinSw');
+for(const c of SKINS){
+ const b=document.createElement('button');b.type='button';b.className='sw';b.dataset.c=c;b.style.background=c;b.setAttribute('aria-label','Ten '+c);
+ skinSw.appendChild(b);
+}
+{const w=document.createElement('label');w.className='sw custom';w.title='Özel renk';
+ const i=document.createElement('input');i.type='color';i.value=ch.skin;i.addEventListener('input',()=>{ch.skin=i.value;applyChar()});
+ w.appendChild(i);skinSw.appendChild(w)}
+skinSw.addEventListener('click',e=>{const b=e.target.closest('.sw[data-c]');if(b){ch.skin=b.dataset.c;applyChar()}});
+for(const k of ['height','shoulder','arm','leg','head']){
+ $('s_'+k).addEventListener('input',e=>{ch[k]=Number(e.target.value);applyChar()});
+}
+$('resetChar').addEventListener('click',()=>{ch=Object.assign({},DEF);applyChar()});
+$('randChar').addEventListener('click',()=>{
+ const r=(a,b)=>Math.round(a+Math.random()*(b-a));
+ ch={skin:SKINS[r(0,SKINS.length-1)],height:r(92,108),shoulder:r(88,115),arm:r(92,108),leg:r(92,108),head:r(92,110)};
+ applyChar();
+});
+const modeMotion=$('modeMotion'),modeChar=$('modeChar');
+function setMode(m){
+ const c=m==='char';
+ modeMotion.setAttribute('aria-pressed',String(!c));modeChar.setAttribute('aria-pressed',String(c));
+ $('motionView').hidden=c;$('charView').hidden=!c;
+}
+modeMotion.addEventListener('click',()=>setMode('motion'));
+modeChar.addEventListener('click',()=>setMode('char'));
 
 /* ---------- Döngü ---------- */
 const clock=new THREE.Clock();
