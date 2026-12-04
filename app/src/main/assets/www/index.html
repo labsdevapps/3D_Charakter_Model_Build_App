@@ -215,13 +215,18 @@ input[type=range]{width:100%;height:28px;margin:0;accent-color:var(--accent)}
     <div class="sub">Alt</div><div id="botSw" class="swatches"></div>
     <div class="sub">Ayakkabı</div><div id="shoeSw" class="swatches"></div>
    </div>
+   <div class="group"><h2>Yüz ayarları</h2>
+    <div class="sub">Göz</div>
+    <div class="sub">Göz rengi</div><div id="eyeSw" class="swatches"></div>
+    <label class="sl"><span>Göz boyutu</span><span class="v num" id="v_eye"></span><input id="s_eye" type="range" min="80" max="140" value="100"></label>
+    <div class="sub">Çene</div>
+    <label class="sl"><span>Çene boyutu</span><span class="v num" id="v_jaw"></span><input id="s_jaw" type="range" min="85" max="120" value="100"></label>
+   </div>
    <div class="group"><h2>Vücut oranları</h2>
     <label class="sl"><span>Boy</span><span class="v num" id="v_height"></span><input id="s_height" type="range" min="85" max="115" value="100"></label>
     <label class="sl"><span>Omuz genişliği</span><span class="v num" id="v_shoulder"></span><input id="s_shoulder" type="range" min="80" max="125" value="100"></label>
     <label class="sl"><span>Kol boyutu</span><span class="v num" id="v_arm"></span><input id="s_arm" type="range" min="85" max="115" value="100"></label>
     <label class="sl"><span>Bacak boyutu</span><span class="v num" id="v_leg"></span><input id="s_leg" type="range" min="85" max="115" value="100"></label>
-    <label class="sl"><span>Göz boyutu</span><span class="v num" id="v_eye"></span><input id="s_eye" type="range" min="80" max="140" value="100"></label>
-    <label class="sl"><span>Çene boyutu</span><span class="v num" id="v_jaw"></span><input id="s_jaw" type="range" min="85" max="120" value="100"></label>
     <label class="sl"><span>Baş boyutu</span><span class="v num" id="v_head"></span><input id="s_head" type="range" min="85" max="120" value="100"></label>
    </div>
    <div class="charBtns"><button id="randChar" class="btn" type="button">Rastgele</button><button id="resetChar" class="btn" type="button">Sıfırla</button></div>
@@ -668,10 +673,11 @@ saveBtn.addEventListener('click',async()=>{
 const SKINS=['#f1d3b8','#e0ac84','#c68642','#8d5524','#5c3a21','#3d2616','#3d3836'];
 const HAIR_COL=['#14110f','#3b2415','#6a4a2c','#c9a45c','#a2442a','#8d8d90','#f0efe9','#2f6fd6'];
 const CLOTH_COL=['#f2f2f2','#17181c','#b3261e','#2a5db0','#2e7d4f','#e0a31a','#7a3fb0','#c96a8b'];
+const EYE_COL=['#4a2c17','#8a5a2b','#b8862f','#3f8f5a','#2f6fd6','#7d8a96','#7a3fb0','#1a1a1c'];
 const HAIR_STYLES=[['none','Yok'],['short','Kısa'],['long','Uzun'],['pony','At kuyruğu'],['bun','Topuz'],['afro','Kabarık']];
 const KEYS=['height','shoulder','arm','leg','head','eye','jaw'];
 const DEF={skin:'#e0ac84',height:100,shoulder:100,arm:100,leg:100,head:100,eye:100,jaw:100,
- hairStyle:'short',hair:'#3b2415',clothes:true,skinTex:true,top:'#2a5db0',bottom:'#2b2f3a',shoes:'#f2f2f2'};
+ hairStyle:'short',hair:'#3b2415',eyeColor:'#4a2c17',clothes:true,skinTex:true,top:'#2a5db0',bottom:'#2b2f3a',shoes:'#f2f2f2'};
 let ch=Object.assign({},DEF);
 try{Object.assign(ch,JSON.parse(localStorage.getItem('karakter')||'{}'))}catch(e){}
 let baseH=1;
@@ -692,6 +698,7 @@ function applySkinTex(){
  if(skinTexApplied===ch.skinTex)return;
  skinTexApplied=ch.skinTex;
  for(const o of bodyMeshes){
+  if(o.userData.isEye)continue;
   (Array.isArray(o.material)?o.material:[o.material]).forEach(m=>{
    if(!m)return;
    m.map=ch.skinTex?skinMaps.map:null;
@@ -712,6 +719,7 @@ function setBone(names,v){names.forEach(n=>{const b=bones[n];if(b)b.scale.setSca
 
 /* Bölge boyama: her köşe baskın kemiğine göre ten / üst / alt / ayakkabı grubuna girer */
 function groupOf(name){
+ if(/^eye/.test(name))return 4;
  if(/^(foot|toe)/.test(name))return 3;
  if(/^(pelvis|upperleg|lowerleg|root)/.test(name))return 2;
  if(/^(spine|breast|clavicle|shoulder|upperarm)/.test(name))return 1;
@@ -737,6 +745,27 @@ function prepareBody(){
    if(grp[i]===1&&/^spine/.test(bone.name)){v.fromBufferAttribute(pos,i).applyMatrix4(o.matrixWorld);if(v.y<waistY)grp[i]=2}
    if(bone&&best>=headStart&&headStart>=0){v.fromBufferAttribute(pos,i).applyMatrix4(o.matrixWorld);headBox.expandByPoint(v)}
   }
+  /* Gözler: göz akı / iris / gözbebeği bölgelerini geometriden ayır */
+  let eyeN=0;for(let i=0;i<n;i++)if(grp[i]===4)eyeN++;
+  if(eyeN>n*0.5){
+   o.userData.isEye=true;
+   o.material=Array.isArray(o.material)?o.material.map(m=>m.clone()):o.material.clone();
+   (Array.isArray(o.material)?o.material:[o.material]).forEach(m=>{m.roughness=0.3});
+   for(const sgn of [1,-1]){
+    const ids=[],mn=[1e9,1e9,1e9],mx=[-1e9,-1e9,-1e9];
+    for(let i=0;i<n;i++){
+     const x=pos.getX(i);if(x*sgn<=0)continue;
+     ids.push(i);const q=[x,pos.getY(i),pos.getZ(i)];
+     for(let k=0;k<3;k++){if(q[k]<mn[k])mn[k]=q[k];if(q[k]>mx[k])mx[k]=q[k]}
+    }
+    if(!ids.length)continue;
+    const cx=(mn[0]+mx[0])/2,cy=(mn[1]+mx[1])/2,cz=(mn[2]+mx[2])/2,R=Math.max(mx[0]-mn[0],mx[1]-mn[1])/2;
+    for(const i of ids){
+     const lat=Math.hypot(pos.getX(i)-cx,pos.getY(i)-cy),dz=pos.getZ(i)-cz;
+     if(dz>R*0.47)grp[i]=lat<R*0.22?6:5;
+    }
+   }
+  }
   g.setAttribute('color',new THREE.BufferAttribute(new Float32Array(n*3),3));
   o.userData.grp=grp;
   (Array.isArray(o.material)?o.material:[o.material]).forEach(m=>{if(m){m.vertexColors=true;m.color.set(0xffffff);m.needsUpdate=true}});
@@ -744,7 +773,7 @@ function prepareBody(){
  });
 }
 function paintBody(){
- const cols=[ch.skin,ch.clothes?ch.top:ch.skin,ch.clothes?ch.bottom:ch.skin,ch.clothes?ch.shoes:ch.skin].map(h=>new THREE.Color(h));
+ const cols=[ch.skin,ch.clothes?ch.top:ch.skin,ch.clothes?ch.bottom:ch.skin,ch.clothes?ch.shoes:ch.skin,'#f3efe9',ch.eyeColor,'#0b0b0d'].map(h=>new THREE.Color(h));
  for(const o of bodyMeshes){
   const arr=o.geometry.attributes.color,grp=o.userData.grp;
   for(let i=0;i<grp.length;i++){const c=cols[grp[i]];arr.setXYZ(i,c.r,c.g,c.b)}
@@ -824,6 +853,7 @@ function makeSwatches(id,colors,key,small){
 }
 makeSwatches('skinSw',SKINS,'skin');
 makeSwatches('hairSw',HAIR_COL,'hair',true);
+makeSwatches('eyeSw',EYE_COL,'eyeColor',true);
 makeSwatches('topSw',CLOTH_COL,'top',true);
 makeSwatches('botSw',CLOTH_COL,'bottom',true);
 makeSwatches('shoeSw',CLOTH_COL,'shoes',true);
@@ -842,7 +872,7 @@ $('resetChar').addEventListener('click',()=>{ch=Object.assign({},DEF);applyChar(
 $('randChar').addEventListener('click',()=>{
  const r=(a,b)=>Math.round(a+Math.random()*(b-a)),pick=arr=>arr[r(0,arr.length-1)];
  ch={skin:pick(SKINS),height:r(92,108),shoulder:r(88,115),arm:r(92,108),leg:r(92,108),head:r(92,110),eye:r(90,120),jaw:r(92,112),
-  hairStyle:pick(HAIR_STYLES)[0],hair:pick(HAIR_COL),clothes:true,skinTex:ch.skinTex,top:pick(CLOTH_COL),bottom:pick(CLOTH_COL),shoes:pick(CLOTH_COL)};
+  hairStyle:pick(HAIR_STYLES)[0],hair:pick(HAIR_COL),eyeColor:pick(EYE_COL),clothes:true,skinTex:ch.skinTex,top:pick(CLOTH_COL),bottom:pick(CLOTH_COL),shoes:pick(CLOTH_COL)};
  applyChar();
 });
 const modeMotion=$('modeMotion'),modeChar=$('modeChar');
