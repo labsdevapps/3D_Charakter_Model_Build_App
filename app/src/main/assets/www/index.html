@@ -953,6 +953,7 @@ new GLTFLoader().load('model.glb', (gltf) => {
   wb.name = 'WalkBack';
   actions.WalkBack = mixer.clipAction(wb);
   actions.WalkBack.timeScale = -1;
+  buildMoves();   // yeni hareket motoru: aynı adlı eski klipleri değiştirir
   play('Idle');
   collectFingers(); setHandPose('relax');
   collectToes(); setFootPose('relax'); collectJaw();
@@ -965,6 +966,289 @@ new GLTFLoader().load('model.glb', (gltf) => {
   msg.textContent = 'Model yüklenemedi: ' + (e?.message || String(e));
   console.error(e);
 });
+
+// ====================================================================
+//  HAREKET MOTORU
+//  Her hareket kendi klibini üretir. Ayaklar IK ile yerde tutulur (kayma yok).
+//  Birimler: metre, derece. Model +Z'ye bakar, sol taraf +X'tedir.
+//  Kol açıları: UpperArm x negatif = öne, LowerArm x negatif = dirsek bükülü,
+//  UpperArm z: sol kol için + = yana açılır, sağ kol için - = yana açılır.
+// ====================================================================
+const TRAVEL = {};   // klip → t ↦ [ileri hız, sağa hız] (m/sn); zemin ızgarası buna göre kayar
+const YAW = {};      // klip → t ↦ derece; gövde dönüşü (hareket başındaki yöne göre)
+const OBST = {};     // klip → { z0, w, h, d } engel tanımı (dünya konumu, hareket başında)
+const LT = 0.43, LS = 0.435, ANK = 0.085, HJX = 0.095, HJY = 0.03, REACH = LT + LS;
+const D2R = Math.PI / 180, FPS = 30;
+const BONE_LIST = ['Spine', 'Chest', 'Neck', 'Head', 'UpperArm_L', 'UpperArm_R', 'LowerArm_L', 'LowerArm_R'];
+const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
+const ss = (a, b, x) => { const u = clamp((x - a) / (b - a), 0, 1); return u * u * (3 - 2 * u); };
+const qE = (x, y, z) => new THREE.Quaternion().setFromEuler(new THREE.Euler(x * D2R, y * D2R, z * D2R));
+
+// Kol kısayolu: ua = omuz öne açısı, la = dirsek bükme, zi = içe doğru, out = yana açma
+const A = (ua, la, zi = 0, out = 0) => ({ UpperArm_L: [ua, 0, out - zi], UpperArm_R: [ua, 0, -out + zi], LowerArm_L: [la, 0, 0], LowerArm_R: [la, 0, 0] });
+// Ayak kısayolu (dünya/karakter uzayı): z = ileri, y = yerden yükseklik, o = dışa, pitch = parmak ucu aşağı (+), yaw = dışa açı
+const fL = (z = 0, y = 0, o = 0, pitch = 0, yaw = 0) => ({ p: [0.1 + o, ANK + y, z], pitch, yaw });
+const fR = (z = 0, y = 0, o = 0, pitch = 0, yaw = 0) => ({ p: [-(0.1 + o), ANK + y, z], pitch, yaw: -yaw });
+
+// ---- poz normalleştirme: eksik alanlar nötr değerle dolar ----
+function normPose(P = {}) {
+  let h = P.hip ? P.hip.slice() : [0, 0.98, 0];
+  if (!P.hip && P.legs) {                                   // eski stil: uyluk/diz açısından kalça konumu
+    const a = P.legs[0] * D2R, b = (P.legs[0] - P.legs[1]) * D2R;
+    h = [0, ANK + LT * Math.cos(a) + LS * Math.cos(b) + HJY, -(LT * Math.sin(a) + LS * Math.sin(b))];
+  }
+  const bn = {}; BONE_LIST.forEach((k) => { bn[k] = P.b && P.b[k] ? P.b[k].slice() : [0, 0, 0]; });
+  const foot = (sd, spec, leg) => {
+    const f = { p: [sd * 0.1, ANK, 0], pitch: 0, yaw: 0, pole: [sd * 0.12, 0, 1] };
+    if (leg) {                                              // [uyluk, diz] açısından ayak bileği (ileri kinematik)
+      const a = leg[0] * D2R, b = (leg[0] - leg[1]) * D2R;
+      f.p = [sd * (HJX + 0.005) + h[0], h[1] - HJY - (LT * Math.cos(a) + LS * Math.cos(b)), h[2] + LT * Math.sin(a) + LS * Math.sin(b)];
+    }
+    if (spec) {
+      if (spec.p) f.p = spec.p.slice();
+      if (spec.pitch != null) f.pitch = spec.pitch;
+      if (spec.yaw != null) f.yaw = spec.yaw;
+      if (spec.pole) f.pole = spec.pole.slice();
+    }
+    return f;
+  };
+  return { hip: h, hipR: P.hipR ? P.hipR.slice() : [0, 0, 0], yaw: P.yaw || 0, D: P.D ? P.D.slice() : [0, 0], b: bn,
+    L: foot(1, P.L, P.legL), R: foot(-1, P.R, P.legR) };
+}
+const ffl = (f) => [...f.p, f.pitch, f.yaw, ...f.pole];
+const flat = (n) => [...n.hip, ...n.hipR, n.yaw, ...n.D, ...BONE_LIST.flatMap((k) => n.b[k]), ...ffl(n.L), ...ffl(n.R)];
+function unflat(a) {
+  let i = 0; const take = (k) => { const r = a.slice(i, i + k); i += k; return r; };
+  const n = { hip: take(3), hipR: take(3), yaw: take(1)[0], D: take(2), b: {} };
+  BONE_LIST.forEach((k) => { n.b[k] = take(3); });
+  const ft = () => { const p = take(3), pitch = take(1)[0], yaw = take(1)[0], pole = take(3); return { p, pitch, yaw, pole }; };
+  n.L = ft(); n.R = ft();
+  return n;
+}
+
+// ---- anahtar kareler arası enterpolasyon: tekdüze kübik (aşma yapmaz, bekleyen karelerde durur) ----
+function makeSampler(keys, loop, lin) {
+  const T = keys.map((k) => k[0]), F = keys.map((k) => flat(normPose(k[1])));
+  const n = F.length, m = F[0].length, S = F.map(() => new Array(m).fill(0));
+  if (!lin) {
+    for (let k = 0; k < n; k++) for (let c = 0; c < m; c++) {
+      let kp = k - 1, kn = k + 1;
+      if (loop) { if (kp < 0) kp = n - 2; if (kn > n - 1) kn = 1; }
+      if (kp < 0 || kn > n - 1) { S[k][c] = 0; continue; }
+      const hp = (T[k] - T[kp] + (kp > k ? T[n - 1] : 0)) || 1e-6, hn = (T[kn] - T[k] + (kn < k ? T[n - 1] : 0)) || 1e-6;
+      const dp = (F[k][c] - F[kp][c]) / hp, dn = (F[kn][c] - F[k][c]) / hn;
+      S[k][c] = dp * dn <= 0 ? 0 : 2 * dp * dn / (dp + dn);
+    }
+  }
+  return (t) => {
+    let i = 0; while (i < n - 2 && t > T[i + 1]) i++;
+    const h = T[i + 1] - T[i], u = clamp((t - T[i]) / h, 0, 1);
+    const out = new Array(m);
+    for (let c = 0; c < m; c++) {
+      if (lin) { out[c] = F[i][c] + (F[i + 1][c] - F[i][c]) * u; continue; }
+      const u2 = u * u, u3 = u2 * u;
+      out[c] = (2 * u3 - 3 * u2 + 1) * F[i][c] + (u3 - 2 * u2 + u) * h * S[i][c] + (-2 * u3 + 3 * u2) * F[i + 1][c] + (u3 - u2) * h * S[i + 1][c];
+    }
+    return unflat(out);
+  };
+}
+
+// ---- bacak IK: kalça eklemi → ayak bileği hedefi; diz öne bakar (pole) ----
+const _v = () => new THREE.Vector3();
+function solveLeg(sd, n, hipQ, hipPos, out) {
+  const f = sd > 0 ? n.L : n.R, sfx = sd > 0 ? '_L' : '_R';
+  const H = new THREE.Vector3(sd * HJX, -HJY, 0).applyQuaternion(hipQ).add(hipPos);
+  const Atg = new THREE.Vector3(f.p[0], f.p[1], f.p[2]);
+  const u = Atg.clone().sub(H); const d0 = u.length() || 1e-6; u.normalize();
+  const d = clamp(d0, Math.abs(LT - LS) + 1e-3, REACH - 1e-3);
+  const A2 = H.clone().addScaledVector(u, d);
+  const along = (LT * LT - LS * LS + d * d) / (2 * d), hh = Math.sqrt(Math.max(0, LT * LT - along * along));
+  const pole = new THREE.Vector3(...f.pole).normalize();
+  const perp = pole.clone().addScaledVector(u, -pole.dot(u));
+  if (perp.lengthSq() < 1e-6) perp.set(0, 0, 1);
+  perp.normalize();
+  const K = H.clone().addScaledVector(u, along).addScaledVector(perp, hh);
+  const t = K.clone().sub(H).normalize(), s = A2.clone().sub(K).normalize();
+  const bend = Math.acos(clamp(t.dot(s), -1, 1));
+  const Yl = t.clone().negate();
+  const Zl = perp.clone().addScaledVector(t, -perp.dot(t)).normalize();
+  const Xl = new THREE.Vector3().crossVectors(Yl, Zl).normalize();
+  Zl.crossVectors(Xl, Yl);
+  const thighW = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(Xl, Yl, Zl));
+  const kneeQ = qE(bend / D2R, 0, 0);
+  const shinW = thighW.clone().multiply(kneeQ);
+  const footW = qE(0, f.yaw, 0).multiply(qE(f.pitch, 0, 0));
+  out.q['UpperLeg' + sfx] = hipQ.clone().invert().multiply(thighW);
+  out.q['LowerLeg' + sfx] = kneeQ;
+  out.q['Foot' + sfx] = shinW.clone().invert().multiply(footW);
+}
+function solvePose(n) {
+  const out = { hip: new THREE.Vector3(...n.hip), q: {} };
+  const hipQ = qE(...n.hipR); out.q.Hips = hipQ;
+  BONE_LIST.forEach((k) => { out.q[k] = qE(...n.b[k]); });
+  solveLeg(1, n, hipQ, out.hip, out); solveLeg(-1, n, hipQ, out.hip, out);
+  return out;
+}
+const TRACK_BONES = ['Hips', ...BONE_LIST, 'UpperLeg_L', 'LowerLeg_L', 'Foot_L', 'UpperLeg_R', 'LowerLeg_R', 'Foot_R'];
+function clipFromSamples(name, dur, S) {
+  const times = S.map((_, i) => dur * i / (S.length - 1));
+  const tracks = TRACK_BONES.map((b) => {
+    const vals = []; let prev = null;
+    S.forEach((s) => {                                      // komşu kareler arasında en kısa yol (q / -q)
+      const q = s.q[b].clone(); if (prev && q.dot(prev) < 0) { q.x = -q.x; q.y = -q.y; q.z = -q.z; q.w = -q.w; }
+      vals.push(q.x, q.y, q.z, q.w); prev = q;
+    });
+    return new THREE.QuaternionKeyframeTrack(b + '.quaternion', times, vals);
+  });
+  tracks.push(new THREE.VectorKeyframeTrack('Hips.position', times, S.flatMap((s) => s.hip.toArray())));
+  return new THREE.AnimationClip(name, dur, tracks);
+}
+function lookup(arr, dur) {                                  // örnek dizisinden t anındaki değer
+  return (t) => {
+    const x = clamp(t / dur, 0, 1) * (arr.length - 1), i = Math.min(arr.length - 2, Math.floor(x)), u = x - i;
+    const a = arr[i], b = arr[i + 1];
+    return Array.isArray(a) ? a.map((v, k) => v + (b[k] - v) * u) : a + (b - a) * u;
+  };
+}
+function register(name, clip, trav, yaw) {
+  actions[name] = mixer.clipAction(clip);
+  if (trav) TRAVEL[name] = trav;
+  if (yaw) YAW[name] = yaw;
+}
+
+// ---- anahtar kareli klip. Ayaklar varsayılan olarak DÜNYA uzayında verilir (D = gövdenin dünyadaki ilerlemesi,
+// yaw = gövde dönüşü); motor ayakları karakter uzayına çevirir, böylece ayaklar yerde kalır ve zemin doğru hızla kayar.
+// opt.world=false: ayaklar doğrudan karakter uzayında (döngüler için); opt.travel=[ileri, sağa] sabit hız.
+function keyClip(name, dur, keys, opt = {}) {
+  const world = opt.world !== false, smp = makeSampler(keys, !!opt.loop, !!opt.lin);
+  const N = Math.max(2, Math.round(dur * FPS)), S = [], dz = [], dx = [], yw = [];
+  for (let i = 0; i <= N; i++) {
+    const t = dur * i / N, n = smp(t);
+    if (world) {
+      const c = Math.cos(n.yaw * D2R), s = Math.sin(n.yaw * D2R);
+      [n.L, n.R].forEach((f) => {
+        const rx = f.p[0] - n.D[0], rz = f.p[2] - n.D[1];
+        f.p = [rx * c - rz * s, f.p[1], rx * s + rz * c]; f.yaw -= n.yaw;
+        f.pole = [f.pole[0] * c - f.pole[2] * s, f.pole[1], f.pole[0] * s + f.pole[2] * c];
+      });
+    }
+    S.push(solvePose(n)); dx.push(n.D[0]); dz.push(n.D[1]); yw.push(n.yaw);
+  }
+  const clip = clipFromSamples(name, dur, S);
+  let trav = null;
+  if (opt.travel) trav = () => opt.travel;
+  else if (world && (dz.some((v) => Math.abs(v) > 1e-6) || dx.some((v) => Math.abs(v) > 1e-6))) {
+    const fz = lookup(dz, dur), fx = lookup(dx, dur);
+    trav = (t) => { const e = 0.04, a = clamp(t - e, 0, dur), b = clamp(t + e, 0, dur); const w = (b - a) || 1; return [(fz(b) - fz(a)) / w, -(fx(b) - fx(a)) / w]; };
+  }
+  const fyaw = yw.some((v) => Math.abs(v) > 1e-6) ? lookup(yw, dur) : null;
+  register(name, clip, trav, fyaw);
+  if (opt.obst) OBST[name] = opt.obst;
+  return clip;
+}
+
+// ---- yürüyüş/koşu üretici: ayak yörüngesi + IK. Zemin kayması yok: duruş fazında ayak, v hızıyla geri gider. ----
+const GAIT_DEF = { T: 1, v: 1.3, s: 0.6, lift: 0.08, flex: 0.99, rocker: 0.18, bob: 0.012, lean: 2, armA: 25, armF: -4, armBend: 20, armBend2: 22,
+  armOut: 3, twist: 5, width: 0.1, toe: [8, 22], anklePlus: 0, pitch: 0, roll: 0, sway: 0, cz: 0, ang: 0, toeOut: 0, scan: 0,
+  fwdArc: 0, zSwing: 0, zAlt: false, tiltZ: 0, headX: 0, spineY: 0 };
+function gaitPose(g, ph, t) {
+  const mz = Math.cos(g.ang * D2R), mx = Math.sin(g.ang * D2R), f0 = ph - Math.floor(ph);
+  const legs = {};
+  let hr = 0;
+  [[1, 'L'], [-1, 'R']].forEach(([sd, k]) => {
+    const raw = ph + (sd > 0 ? 0 : 0.5), cyc = Math.floor(raw), phi = raw - cyc;
+    const s = (sd > 0 ? g.sL : g.sR) ?? g.s, step = g.v > 0 ? Math.max(0.05, g.v * s * g.T - g.rocker) : 0;
+    const w = (sd > 0 ? g.wL : g.wR) ?? g.width, cx = sd * w, cz = (sd > 0 ? g.czL : g.czR) ?? g.cz;
+    let rho, lift = 0, pitch = g.pitch, extra = 0;
+    const lf = g.lift * ((g.liftAlt && (cyc & 1)) ? g.liftAlt : 1);
+    if (phi < s) {                                          // duruş: ayak yerde, geriye doğru gider
+      const u = phi / s; rho = step * (0.5 - u);
+      pitch += -g.toe[0] * Math.pow(1 - u, 2) + g.toe[1] * ss(0.72, 1, u);
+    } else {                                                // salınım: ayak havada öne alınır
+      const u = (phi - s) / (1 - s), e = u - Math.sin(2 * Math.PI * u) / (2 * Math.PI);
+      rho = step * (-0.5 + e); lift = lf * Math.sin(Math.PI * u);
+      pitch += g.toe[1] * (1 - ss(0, 0.45, u)) - g.toe[0] * ss(0.65, 1, u);
+      extra = Math.sin(Math.PI * u);
+    }
+    const zs = (g.zSwing || 0) * (g.zAlt && (cyc & 1) && sd > 0 ? -1 : 1) * (sd > 0 ? 1 : (g.zSwingR ?? 1));
+    const x = cx + mx * rho, z = cz + mz * rho + (g.fwdArc + zs) * extra;
+    legs[k] = { p: [x, ANK + g.anklePlus + lift, z], pitch, yaw: sd * g.toeOut };
+    [-0.5, 0.5].forEach((e) => { hr = Math.max(hr, Math.hypot(cz + mz * step * e, cx + mx * step * e - sd * HJX)); });
+  });
+  const H0 = g.H ?? (HJY + ANK + g.anklePlus + g.flex * Math.sqrt(Math.max(0.04, REACH * REACH - hr * hr)));
+  const c1 = Math.cos(2 * Math.PI * f0);
+  const sL = g.sL ?? g.s;
+  const H = H0 + g.bob * Math.cos(4 * Math.PI * (f0 - sL / 2));
+  const supp = Math.cos(2 * Math.PI * (f0 - sL / 2));      // + : sol ayak üstünde, − : sağ ayak üstünde
+  const armL = 0.5 - 0.5 * c1, armR = 0.5 + 0.5 * c1;
+  const scan = g.scan ? g.scan * Math.sin(2 * Math.PI * t / (g.scanT || 3)) : 0;
+  const b = {
+    Spine: [g.lean, g.spineY * c1, g.tiltZ - g.roll * 1.2 * supp],
+    Chest: [g.lean * 0.4, g.twist * c1, 0],
+    Head: [g.headX - g.lean * 0.9, -g.twist * 0.6 * c1 + scan, 0],
+    UpperArm_L: [g.armF + g.armA * c1, 0, g.armOut], UpperArm_R: [g.armF - g.armA * c1, 0, -g.armOut],
+    LowerArm_L: [-(g.armBend + g.armBend2 * armL), 0, 0], LowerArm_R: [-(g.armBend + g.armBend2 * armR), 0, 0],
+  };
+  if (g.arms) Object.assign(b, g.arms(f0, t, b));
+  return { hip: [g.sway * supp, H, 0], hipR: [0, -g.twist * 0.5 * c1, g.roll * supp], b, L: legs.L, R: legs.R };
+}
+function gaitClip(name, spec, dur, opt = {}) {
+  const N = Math.round(dur * FPS), S = [], trav = [], yw = [];
+  let ph = opt.ph0 || 0;
+  for (let i = 0; i <= N; i++) {
+    const t = dur * i / N;
+    const g = Object.assign({}, GAIT_DEF, typeof spec === 'function' ? spec(t / dur, t) : spec);
+    S.push(solvePose(normPose(gaitPose(g, ph, t))));
+    trav.push([g.v * Math.cos(g.ang * D2R), -g.v * Math.sin(g.ang * D2R)]);
+    yw.push(opt.yaw ? opt.yaw(t) : 0);
+    ph += (dur / N) / g.T;
+  }
+  const clip = clipFromSamples(name, dur, S);
+  const g0 = Object.assign({}, GAIT_DEF, typeof spec === 'function' ? spec(0, 0) : spec);
+  const moves = trav.some((v) => Math.abs(v[0]) > 1e-6 || Math.abs(v[1]) > 1e-6);
+  register(name, clip, moves ? (trav.length > 1 && typeof spec === 'function' ? lookup(trav, dur) : () => trav[0]) : null, opt.yaw ? lookup(yw, dur) : null);
+  return clip;
+}
+
+function buildMoves() {
+// ---------------- 1) YÜRÜYÜŞ, KOŞU VE YER DEĞİŞTİRME (döngüler) ----------------
+  const RUNARMS = { rocker: 0.1, armF: -10, armBend: 85, armBend2: 10, armOut: 4 };
+  gaitClip('SlowWalk', { T: 1.5, v: 0.8, s: 0.68, lift: 0.055, flex: 0.93, bob: 0.008, lean: 3, armA: 8, armF: -12, armBend: 25, armBend2: 10, armOut: 10, twist: 3, scan: 14, scanT: 4.5, toe: [4, 14] }, 3);
+  gaitClip('FastWalk', { T: 0.82, v: 2.1, s: 0.55, lift: 0.1, flex: 0.97, bob: 0.016, lean: 6, armA: 38, armF: -6, armBend: 55, armBend2: 25, twist: 9, toe: [10, 30] }, 1.64);
+  gaitClip('LightRun', { ...RUNARMS, T: 0.74, v: 2.6, s: 0.42, lift: 0.12, flex: 0.93, bob: -0.02, lean: 7, armA: 28, twist: 7, toe: [6, 30] }, 1.48);
+  gaitClip('Jog', { ...RUNARMS, T: 0.66, v: 3.3, s: 0.38, lift: 0.14, flex: 0.92, bob: -0.03, lean: 9, armA: 32, armBend: 95, twist: 8, toe: [6, 34] }, 1.32);
+  gaitClip('Sprint', { ...RUNARMS, T: 0.5, v: 6.2, s: 0.28, lift: 0.26, flex: 0.95, bob: -0.04, lean: 20, armA: 58, armBend: 90, armBend2: 15, twist: 12, toe: [0, 40], headX: 8 }, 1);
+  gaitClip('BackRun', { ...RUNARMS, T: 0.7, v: 2.4, s: 0.4, lift: 0.12, flex: 0.93, bob: -0.02, lean: -5, armA: 26, twist: 6, ang: 180, toe: [30, 8] }, 1.4);
+  gaitClip('WalkBack', { T: 1.1, v: 0.95, s: 0.62, lift: 0.06, flex: 0.96, bob: 0.008, lean: -2, armA: 14, armF: -6, armBend: 22, armBend2: 10, ang: 180, toe: [18, 6], scan: 10, scanT: 4.4 }, 2.2);
+  gaitClip('March', { T: 1.0, v: 0, s: 0.5, lift: 0.34, flex: 0.98, bob: 0.01, lean: -1, armA: 40, armF: -12, armBend: 90, armBend2: 6, twist: 6, fwdArc: 0.22, toe: [0, 30] }, 2);
+  gaitClip('TipWalk', { rocker: 0.06, T: 1.0, v: 0.95, s: 0.6, lift: 0.07, flex: 0.97, bob: 0.01, lean: -1, armA: 8, armF: -4, armBend: 30, armBend2: 6, armOut: 38, anklePlus: 0.115, pitch: 56, toe: [0, 6], headX: 0 }, 2);
+  gaitClip('HeelWalk', { rocker: 0.06, T: 1.1, v: 1.0, s: 0.62, lift: 0.045, flex: 0.97, bob: 0.006, lean: -3, armA: 10, armF: -4, armBend: 12, armBend2: 4, anklePlus: 0.02, pitch: -34, toe: [0, 0] }, 2.2);
+  gaitClip('LimpWalk', { T: 1.5, v: 0.85, s: 0.62, sL: 0.5, sR: 0.68, lift: 0.05, flex: 0.94, bob: 0.02, lean: 5, armA: 10, armF: -4, armBend: 28, armBend2: 12, twist: 3, roll: 6, sway: 0.03, tiltZ: -7, headX: 6, toe: [4, 10],
+    arms: () => ({ UpperArm_L: [-22, 0, -10], LowerArm_L: [-35, 0, 0] }) }, 3);
+  gaitClip('Waddle', { T: 1.1, v: 0.9, s: 0.7, lift: 0.045, flex: 0.9, bob: 0.004, lean: 1, armA: 6, armF: -4, armBend: 24, armBend2: 6, armOut: 20, twist: 3, width: 0.16, roll: 10, sway: 0.065, toeOut: 20, toe: [2, 8] }, 2.2);
+  gaitClip('CrossWalk', { T: 1.0, v: 1.15, s: 0.6, lift: 0.09, flex: 0.97, bob: 0.01, lean: 1, armA: 10, armF: -4, armBend: 30, armBend2: 6, armOut: 3, width: -0.05, twist: 11, roll: 3, sway: 0.02, toe: [8, 20], ang: -22 }, 2);
+  gaitClip('BounceWalk', { rocker: 0, T: 0.85, v: 1.5, s: 0.52, lift: 0.11, flex: 0.95, bob: 0.05, lean: 3, armA: 30, armF: -8, armBend: 45, armBend2: 22, twist: 7, pitch: 6, toe: [0, 36] }, 1.7);
+  // yanlara
+  gaitClip('SideR', { rocker: 0, T: 0.8, v: 0.75, s: 0.62, lift: 0.07, flex: 0.96, bob: 0.008, lean: 1, armA: 0, armF: -6, armBend: 30, armBend2: 0, armOut: 16, twist: 3, ang: -90, width: 0.23, toe: [0, 0], roll: 2 }, 1.6);
+  gaitClip('SideL', { rocker: 0, T: 0.8, v: 0.75, s: 0.62, lift: 0.07, flex: 0.96, bob: 0.008, lean: 1, armA: 0, armF: -6, armBend: 30, armBend2: 0, armOut: 16, twist: 3, ang: 90, width: 0.23, toe: [0, 0], roll: 2 }, 1.6);
+  gaitClip('SideRun', { rocker: 0, T: 0.56, v: 2.1, s: 0.4, lift: 0.1, flex: 0.93, bob: -0.02, lean: 3, armA: 0, armF: -10, armBend: 80, armBend2: 0, armOut: 22, twist: 4, ang: -90, width: 0.26, toe: [0, 0] }, 1.12);
+  gaitClip('CrossStep', { rocker: 0, T: 0.9, v: 0.7, s: 0.6, lift: 0.1, flex: 0.95, bob: 0.01, lean: 1, armA: 0, armF: -6, armBend: 35, armBend2: 0, armOut: 20, twist: 6, ang: -90, width: 0.03, zSwing: 0.12, toe: [0, 0] }, 1.8);
+  gaitClip('MixStep', { rocker: 0, T: 0.75, v: 0.9, s: 0.55, lift: 0.1, flex: 0.95, bob: 0.01, lean: 2, armA: 0, armF: -6, armBend: 40, armBend2: 0, armOut: 26, twist: 8, ang: -90, wR: 0.25, wL: -0.02, zSwing: 0.13, zAlt: true, zSwingR: 0, toe: [0, 0] }, 1.5);
+  // zemin / seviye
+  gaitClip('CrouchWalk', { T: 1.15, v: 0.9, s: 0.68, lift: 0.05, flex: 0.62, bob: 0.006, lean: 28, armA: 6, armF: -30, armBend: 70, armBend2: 6, armOut: 6, twist: 3, headX: 22, toe: [4, 14] }, 2.3);
+  gaitClip('HalfCrouchWalk', { T: 1.05, v: 1.15, s: 0.64, lift: 0.06, flex: 0.8, bob: 0.008, lean: 13, armA: 14, armF: -16, armBend: 45, armBend2: 10, twist: 4, headX: 10, toe: [6, 16] }, 2.1);
+  gaitClip('Sneak', { T: 1.3, v: 0.7, s: 0.66, lift: 0.05, flex: 0.82, bob: 0.004, lean: 40, armA: 4, armF: -10, armBend: 80, armBend2: 4, armOut: 2, twist: 2, headX: 36, width: 0.07, toe: [2, 10] }, 2.6);
+  gaitClip('StairUp', { T: 1.1, v: 1.2, s: 0.58, lift: 0.22, flex: 0.9, bob: 0.02, lean: 9, armA: 16, armF: -6, armBend: 30, armBend2: 14, twist: 4, toe: [0, 20], fwdArc: 0.14 }, 2.2);
+  gaitClip('StairDown', { T: 1.1, v: 1.2, s: 0.6, lift: 0.12, flex: 0.84, bob: -0.012, lean: -4, armA: 8, armF: -4, armBend: 22, armBend2: 6, armOut: 14, twist: 3, toe: [14, 0] }, 2.2);
+  gaitClip('SlopeUp', { T: 1.05, v: 1.15, s: 0.62, lift: 0.07, flex: 0.93, bob: 0.01, lean: 13, armA: 18, armF: -6, armBend: 35, armBend2: 14, twist: 5, headX: 6, toe: [2, 24] }, 2.1);
+  gaitClip('SlopeDown', { T: 1.0, v: 1.35, s: 0.6, lift: 0.07, flex: 0.86, bob: -0.01, lean: -9, armA: 14, armF: -4, armBend: 20, armBend2: 10, armOut: 10, twist: 4, toe: [14, 2] }, 2);
+  gaitClip('Rough', { T: 1.2, v: 0.95, s: 0.62, lift: 0.1, liftAlt: 1.6, flex: 0.9, bob: 0.012, lean: 6, armA: 10, armF: -6, armBend: 30, armBend2: 8, armOut: 26, twist: 5, width: 0.13, roll: 5, sway: 0.04, tiltZ: 2, headX: 12, scan: 10, scanT: 2.4, toe: [6, 12], toeOut: 8 }, 2.4);
+  gaitClip('KneelWalk', { rocker: 0, T: 1.3, v: 0.6, s: 0.62, lift: 0.04, H: 0.5, bob: 0, lean: 4, armA: 14, armF: -8, armBend: 30, armBend2: 10, twist: 6, cz: -0.43, anklePlus: -0.03, pitch: 72, toe: [0, 0], width: 0.1 }, 2.6);
+  // havada / sekerek
+  gaitClip('Hop', { rocker: 0, T: 0.6, v: 1.1, s: 0.4, lift: 0.22, flex: 0.92, bob: -0.07, lean: 6, armA: 20, armF: -10, armBend: 60, armBend2: 10, twist: 2, toe: [0, 34], fwdArc: 0.08,
+    arms: (f0) => ({ UpperArm_L: [-35 - 25 * Math.sin(2 * Math.PI * f0), 0, 8], UpperArm_R: [-35 - 25 * Math.sin(2 * Math.PI * f0), 0, -8] }) }, 1.2);
+
+}
 
 // ---------- özellikler paneli ----------
 // Bu sürümde renk/ten/saç seçenekleri kapalı; yalnızca iskelet araçları gösterilir.
@@ -1212,7 +1496,8 @@ function tick() {
   if (skel.visible && modelRoot) updateSkeleton();
 
   const name = current ? current.getClip().name : 'Idle';
-  const sp = SPEED[name] || 0, sd = SIDE[name] || 0;
+  let sp = SPEED[name] || 0, sd = SIDE[name] || 0;
+  if (TRAVEL[name] && current) { const tv = TRAVEL[name](current.time); sp = tv[0]; sd = tv[1]; }
   if ((sp || sd) && !fallDown) {                         // zemin, karakterin baktığı yönün tersine kayar
     const th = player.rotation.y, c = Math.cos(th), sn = Math.sin(th);
     grid.position.x += (sd * c - sp * sn) * dt;
