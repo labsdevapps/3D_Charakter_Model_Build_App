@@ -339,18 +339,18 @@ document.getElementById('save').addEventListener('click',()=>{
   const url=URL.createObjectURL(blob);
   const a=document.createElement('a');
   a.href=url;
-  a.download=(currentType||'character')+'.glb';
+  a.download=(currentType||'character')+'_animated.glb';
   a.click();
   setTimeout(()=>URL.revokeObjectURL(url),2000);
   setStatus('GLB dışa aktarıldı.');
   button.disabled=false;
-  button.textContent='GLB olarak kaydet';
+  button.textContent='GLB dışa aktar';
  },error=>{
   console.error(error);
   setStatus('Dışa aktarma hatası: '+error.message);
   button.disabled=false;
-  button.textContent='GLB olarak kaydet';
- },{binary:true});
+  button.textContent='GLB dışa aktar';
+ },{binary:true,animations:motionClips});
 });
 
 
