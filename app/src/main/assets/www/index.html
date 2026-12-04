@@ -286,7 +286,7 @@ const skel = new THREE.Group(); scene.add(skel);
 const links = [];            // kemik çubukları
 const wires = [];            // gövdeye bağlı görsel çubuklar (kürek kemiği): { fa(), fb(), mesh }
 const joints = [];           // eklem küreleri
-const STUB = { Foot_L: [0, 0, 0.2], Foot_R: [0, 0, 0.2] };
+const STUB = { Foot_L: [0, 0, 0.2], Foot_R: [0, 0, 0.2], Head: [0, 0.22, 0] };
 const FINGER_RE = /^(Thumb|Index|Middle|Ring|Pinky)/;     // el parmak kemikleri (poz kodu bunu kullanır)
 const TOE_RE = /^(BigToe|SecondToe|ThirdToe|FourthToe|LittleToe)/;   // ayak parmak kemikleri
 const SMALL_RE = new RegExp(FINGER_RE.source + '|' + TOE_RE.source);   // küçük çizilenler (parmaklar)
@@ -296,11 +296,25 @@ const TORSO_KID_RE = /^(Spine|Chest|Neck|Head|UpperLeg_[LR])$/;
 const SKULL_RE = /^(Skull|Jaw)/;                                       // kuru kafa kemikleri: kafatası meshi bunları zaten gösterir, çizilmez
 const va = new THREE.Vector3(), vb = new THREE.Vector3(), dv = new THREE.Vector3(), UPV = new THREE.Vector3(0, 1, 0);
 
+// Blender tarzı kemik: baş (y=0) → geniş halka (y=0.1) → uç (y=1). Genişlik = 0.2 × uzunluk (scale ile verilir).
+function makeOctaGeom() {
+  const H = [0, 0, 0], T = [0, 1, 0], r = 0.1;
+  const R = [[-0.5, r, -0.5], [0.5, r, -0.5], [0.5, r, 0.5], [-0.5, r, 0.5]];
+  const tris = [];
+  for (let i = 0; i < 4; i++) { const a = R[i], b = R[(i + 1) % 4]; tris.push(H, b, a, T, a, b); }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(tris.flat(), 3));
+  g.computeVertexNormals();
+  return g;
+}
+const OCTA = makeOctaGeom();
+const SCAPULA = false;   // Blender tarzı iskelette kürek kemiği çerçevesi yok
+
 function buildSkeleton() {
   const bones = []; modelRoot.traverse((o) => { if (o.isBone) bones.push(o); });
   // tüm kemikler kuru kafayla aynı kemik rengi ve aynı malzeme tipi: iskelet tek bütün görünür
-  const boneColor = mats.bone ? mats.bone.color.clone() : new THREE.Color(0xe3dcc6);
-  const boneMat = new THREE.MeshStandardMaterial({ color: boneColor, roughness: 0.7, metalness: 0, depthTest: false, transparent: true });
+  const boneColor = new THREE.Color(0xb9bcc0);
+  const boneMat = new THREE.MeshStandardMaterial({ color: boneColor, roughness: 0.7, metalness: 0, flatShading: true, depthTest: false, transparent: true });
   const rootMat = new THREE.MeshBasicMaterial({ color: 0x8a929b, depthTest: false, transparent: true });
   bones.forEach((bn) => {
     if (SKULL_RE.test(bn.name)) return;    // Skull / Jaw / JawTip: kafatası meshi zaten orada
@@ -308,7 +322,7 @@ function buildSkeleton() {
     const isFinger = SMALL_RE.test(bn.name);
     const isLimb = /^(UpperArm|LowerArm|UpperLeg|LowerLeg)_[LR]$/.test(bn.name);   // kol ve bacak kemikleri (şekil için)
     const mat = isRoot ? rootMat : boneMat;
-    const hideJoint = TORSO_RE.test(bn.name);
+    const hideJoint = false;
     const jointR = isRoot ? 0.02 : isFinger ? 0.0075 : /^(LowerArm|LowerLeg)_[LR]$/.test(bn.name) ? 0.024 : 0.017;   // eklemler referans iskelete yakın: küçük kemik uçları
     const jm = new THREE.Mesh(new THREE.SphereGeometry(jointR, isFinger ? 8 : 14, isFinger ? 6 : 10), mat);
     jm.renderOrder = 11; jm.visible = !hideJoint; skel.add(jm); joints.push({ bone: bn, mesh: jm, hidden: hideJoint });
@@ -316,14 +330,8 @@ function buildSkeleton() {
     const kids = bn.children.filter((x) => x.isBone && !SKULL_RE.test(x.name));
     const ends = kids.length ? kids.map((k) => ({ b: k })) : (STUB[bn.name] ? [{ stub: new THREE.Vector3(...STUB[bn.name]) }] : []);
     ends.forEach((e) => {
-      if (TORSO_LINK_RE.test(bn.name) && e.b && TORSO_KID_RE.test(e.b.name)) return;   // gövde çubukları: mesh gösteriyor
-      const rad = isFinger ? 0.0035 : 0.013;
-      // Kol ve bacak kemikleri: eklem tarafı (proksimal) kalın, uç tarafı (distal) ince; kemik gibi görünür.
-      // CylinderGeometry üst yüz (radiusTop) bağlantının uç (distal) tarafına bakar.
-      const lm = isLimb && !isFinger
-        ? new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.019, 1, 10), mat)
-        : new THREE.Mesh(new THREE.CylinderGeometry(rad, rad, 1, isFinger ? 6 : 8), mat);
-      lm.renderOrder = 10; skel.add(lm); links.push({ a: bn, end: e, mesh: lm });
+      const lm = new THREE.Mesh(OCTA, mat);
+      lm.renderOrder = 10; lm.userData.octa = true; skel.add(lm); links.push({ a: bn, end: e, mesh: lm });
     });
   });
   // Köprücük kemiği (görsel): boyun tabanından omuz eklemine. Sadece çizim; kemik yapısına dokunmaz.
@@ -331,8 +339,8 @@ function buildSkeleton() {
   ['L', 'R'].forEach((s) => {
     const armBone = bones.find((b) => b.name === 'UpperArm_' + s);
     if (!neckBone || !armBone) return;
-    const cm = new THREE.Mesh(new THREE.CylinderGeometry(0.009, 0.009, 1, 8), boneMat);
-    cm.renderOrder = 10; skel.add(cm); links.push({ a: neckBone, end: { b: armBone }, mesh: cm });
+    const cm = new THREE.Mesh(OCTA, boneMat);
+    cm.renderOrder = 10; cm.userData.octa = true; skel.add(cm); links.push({ a: neckBone, end: { b: armBone }, mesh: cm });
   });
   // Kürek kemikleri (görsel): sırtta üçgen çerçeve. Göğüs kemiğine göre sabit ofsetli; animasyonla birlikte hareket eder.
   // Yön: yüz yönü = çene ucu - kafa (yatay düzlem). Sırt = yüzün tersi.
@@ -340,7 +348,7 @@ function buildSkeleton() {
   const bByName = (n) => bones.find((b) => b.name === n);
   const cB = bByName('Chest'), hB = bByName('Head'), jB = bByName('JawTip'), nB = bByName('Neck'), hpB = bByName('Hips');
   const aL = bByName('UpperArm_L'), aR = bByName('UpperArm_R');
-  if (cB && hB && jB && nB && hpB && aL && aR) {
+  if (SCAPULA && cB && hB && jB && nB && hpB && aL && aR) {
     const wp = (b) => b.getWorldPosition(new THREE.Vector3());
     const up = wp(nB).sub(wp(hpB)).normalize();
     const fw = wp(jB).sub(wp(hB));
@@ -382,9 +390,10 @@ function updateSkeleton() {
     if (l.end.b) l.end.b.getWorldPosition(vb); else vb.copy(l.end.stub).applyMatrix4(l.a.matrixWorld);
     dv.subVectors(vb, va); const len = dv.length();
     l.mesh.visible = len > 1e-4; if (len <= 1e-4) return;
-    l.mesh.position.copy(va).addScaledVector(dv, 0.5);
+    // oktahedral kemik: başı eklemde, ucu çocuk kemikte (merkez değil, baş noktası konumlanır)
+    l.mesh.position.copy(va);
     l.mesh.quaternion.setFromUnitVectors(UPV, dv.normalize());
-    l.mesh.scale.set(1, len, 1);
+    const wd = 0.2 * len; l.mesh.scale.set(wd, len, wd);
   });
   wires.forEach((w) => {
     va.copy(w.fa()); vb.copy(w.fb());
@@ -565,7 +574,7 @@ function applyLayers() {
   if (!modelRoot) return;
   skel.visible = skeletonVisible;
   Object.entries(mats).forEach(([k, m]) => {
-    if (BONE.includes(k)) m.visible = skeletonVisible;
+    if (BONE.includes(k)) m.visible = false;
   });
   if (skeletonVisible) updateSkeleton();
 }
@@ -584,7 +593,7 @@ new GLTFLoader().load('model.glb', (gltf) => {
         if (!m) return;
         const name = (m.name || '').toLowerCase();
         if (m.name) mats[m.name] = m;
-        m.visible = BONE.includes(name);
+        m.visible = false;   // anatomik kemik meshi kapalı: Blender tarzı iskelet çiziliyor
       });
     }
   });
