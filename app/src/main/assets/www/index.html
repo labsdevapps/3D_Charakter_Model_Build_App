@@ -18,7 +18,7 @@
   #props h2 { position:sticky; top:-10px; z-index:3; background:var(--panel); padding:8px 0; }
   .secBtn { display:flex; width:100%; justify-content:space-between; align-items:center; box-sizing:border-box; padding:10px 12px; margin:6px 0;
     border:2px solid var(--line); border-radius:10px; background:#fff; font:inherit; font-weight:700; font-size:14px; letter-spacing:.04em; text-transform:uppercase; color:var(--ink); cursor:pointer; }
-  #propsBody[hidden], #moveBody[hidden] { display:none; }
+  #bodyPanel[hidden], #skeletonPanel[hidden], #propsBody[hidden], #moveBody[hidden] { display:none; }
   .menuGroup { border-top:1px solid rgba(29,39,51,.18); padding:9px 0 3px; }
   .menuGroup h3 { margin:0 0 7px; font-size:12px; }
   .menuGroup .seg { display:grid; grid-template-columns:1fr; }
@@ -36,7 +36,7 @@
   .seg { display:flex; gap:6px; flex-wrap:wrap; }
   .seg button { border-radius:10px; padding:6px 10px; background:#fff; font-weight:700; font-size:12px; color:var(--ink); border:2px solid rgba(29,39,51,.35); }
   .seg button.on { background:var(--accent); color:#fff; border-color:var(--accent); }
-  #tools { position:absolute; left:8px; top:34px; z-index:2; display:flex; flex-direction:column; gap:12px; }
+  #tools { position:absolute; left:8px; top:34px; z-index:2; display:flex; flex-direction:row; gap:8px; }
   #tools button { width:58px; height:58px; border-radius:50%; border:2px solid var(--line); background:rgba(255,255,255,.9);
                   font-size:11px; font-weight:700; color:var(--ink); padding:0; }
   #tools button.on { background:var(--accent); border-color:var(--accent); color:#fff; }
@@ -72,14 +72,18 @@
       <button data-f="obj">.obj</button>
     </div>
     <div id="tools">
-      <button data-l="skel" class="on">İskelet</button>
+      <button data-panel="body">Body</button>
+      <button data-panel="skeleton" data-l="skel" class="on">İskelet</button>
     </div>
   </div>
   <aside id="props">
-    <button class="secBtn" data-sec="propsBody" aria-expanded="true">Özellikler ▾</button>
-    <div id="propsBody"><div id="propList"></div></div>
-    <button class="secBtn" data-sec="moveBody" aria-expanded="true">Hareket ▾</button>
-    <div id="moveBody"><input id="moveSearch" type="search" placeholder="Hareket ara…" autocomplete="off" aria-label="Hareket ara">
+    <div id="bodyPanel" hidden>
+      <button class="secBtn" data-sec="propsBody" aria-expanded="true">BODY AYARLARI ▾</button>
+      <div id="propsBody"><div id="propList"></div></div>
+    </div>
+    <div id="skeletonPanel">
+      <button class="secBtn" data-sec="moveBody" aria-expanded="true">Hareket ▾</button>
+      <div id="moveBody"><input id="moveSearch" type="search" placeholder="Hareket ara…" autocomplete="off" aria-label="Hareket ara">
     <section class="menuGroup"><h3>Temel hareketler</h3><div id="btns" class="seg">
       <button data-a="Idle">Boşta</button><button data-a="Walk">Yürü</button>
       <button data-a="Run">Koş</button><button data-a="Sit">Otur</button>
@@ -172,6 +176,7 @@
       <button data-a="Dizzy">Sersemle</button><button data-a="Death">Ölüm / yere düşüş</button>
     </div></section>
     <p class="hint">Hareketler yaklaşık pozlarla çalışır. Merdiven, yokuş ve engel hareketleri sahnede merdiven, yokuş ya da engel olmadığı için şimdilik yalnızca duruşu ve yürüyüş biçimini değiştirir.</p>
+      </div>
     </div>
   </aside>
 </div>
@@ -556,10 +561,16 @@ function updateHand(dt) {
 // Katman: yalnızca iskelet görünürlüğü.
 const BONE = ['bone', 'teeth'];
 let skeletonVisible = true;
-function applyLayers() {
+let activeToolPanel = 'skeleton';
+function setToolPanel(name) {
+  activeToolPanel = name;
+  document.getElementById('bodyPanel').hidden = name !== 'body';
+  document.getElementById('skeletonPanel').hidden = name !== 'skeleton';
   document.querySelectorAll('#tools button').forEach((b) => {
-    if (b.dataset.l === 'skel') b.classList.toggle('on', skeletonVisible);
+    b.classList.toggle('on', b.dataset.panel === name);
   });
+}
+function applyLayers() {
   if (!modelRoot) return;
   skel.visible = skeletonVisible;
   Object.entries(mats).forEach(([k, m]) => {
@@ -568,7 +579,9 @@ function applyLayers() {
   if (skeletonVisible) updateSkeleton();
 }
 document.querySelectorAll('#tools button').forEach((b) => b.addEventListener('click', () => {
-  if (b.dataset.l === 'skel') skeletonVisible = !skeletonVisible;
+  const panel = b.dataset.panel;
+  setToolPanel(panel);
+  if (panel === 'skeleton') skeletonVisible = true;
   applyLayers();
 }));
 
