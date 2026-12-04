@@ -239,7 +239,7 @@ scene.add(player);
 let mixer = null, current = null, modelRoot = null;
 const actions = {};
 const mats = {};            // yalnızca iskelet malzemeleri (bone, teeth)
-const LABEL = { Idle: 'Boşta', Walk: 'Yürüyor', Run: 'Koşuyor', Sit: 'Oturuyor', WalkBack: 'Geri yürüyor', Jump: 'Zıplıyor', Crouch: 'Çömeliyor', Kneel: 'Diz çöküyor', Balance: 'Denge kuruyor', Hit: 'Darbe alıyor', Attack: 'Saldırıyor', Dizzy: 'Sersemliyor', March: 'Yerinde sayıyor', SlowWalk: 'Yavaş yürüyor', FastWalk: 'Hızlı yürüyor', LightRun: 'Hafif koşuyor', Jog: 'Jogging yapıyor', Sprint: 'Sprint atıyor', BackRun: 'Geri koşuyor', StandUp: 'Ayağa kalkıyor', CrouchWalk: 'Çömelerek ilerliyor', HalfCrouchWalk: 'Yarı çömelmiş yürüyor', Waddle: 'Paytak yürüyor', SideR: 'Sağa yan yürüyor', SideL: 'Sola yan yürüyor', PickUp: 'Nesneyi alıyor', PutDown: 'Nesneyi bırakıyor', DoorOpen: 'Kapıyı açıyor', DoorClose: 'Kapıyı kapatıyor', Eat: 'Yiyor', Drink: 'Su içiyor', Handshake: 'El sıkışıyor', Wave: 'Selam veriyor', Defend: 'Savunuyor', Push: 'İtiyor', BounceWalk: 'Sıçrayarak yürüyor', CrossWalk: 'Çapraz yürüyor', TipWalk: 'Parmak ucunda yürüyor', HeelWalk: 'Topukta yürüyor', LimpWalk: 'Aksayarak yürüyor', MixStep: 'Yana karışık adım atıyor', CrossStep: 'Çapraz adım atıyor', SideRun: 'Yan koşuyor', Hop: 'Sekerek ilerliyor', OneLegHop: 'Tek ayakla sıçrıyor', FwdJump: 'İleri atlıyor', LongJump: 'Uzun atlıyor', Hurdle: 'Engel aşıyor', LandJump: 'Atlayıp iniyor', Crawl: 'Emekliyor', Prone: 'Sürünüyor', KneelWalk: 'Dizleri üzerinde ilerliyor', StairUp: 'Merdiven çıkıyor', StairDown: 'Merdiven iniyor', SlopeUp: 'Yokuş çıkıyor', SlopeDown: 'Yokuş iniyor', Rough: 'Engebeli zeminde yürüyor', StepOver: 'Engel aşıyor', Climb: 'Tırmanıyor', Sneak: 'Eğilerek geçiyor', ShortStep: 'Adım atıyor', OneStep: 'Adım atıyor', Recover: 'Toparlanıyor', Slip: 'Toparlanıyor', Death: 'Yere düşüyor' };
+const LABEL = { Idle: 'Boşta', Walk: 'Yürüyor', Run: 'Koşuyor', Sit: 'Oturuyor', WalkBack: 'Geri yürüyor', Jump: 'Zıplıyor', Crouch: 'Çömeliyor', Kneel: 'Diz çöküyor', Balance: 'Denge kuruyor', Hit: 'Darbe alıyor', Attack: 'Saldırıyor', Dizzy: 'Sersemliyor', March: 'Yerinde sayıyor', SlowWalk: 'Yavaş yürüyor', FastWalk: 'Hızlı yürüyor', LightRun: 'Hafif koşuyor', Jog: 'Jogging yapıyor', Sprint: 'Sprint atıyor', BackRun: 'Geri koşuyor', StandUp: 'Ayağa kalkıyor', CrouchWalk: 'Çömelerek ilerliyor', HalfCrouchWalk: 'Yarı çömelmiş yürüyor', Waddle: 'Paytak yürüyor', SideR: 'Sağa yan yürüyor', SideL: 'Sola yan yürüyor', PickUp: 'Nesneyi alıyor', PutDown: 'Nesneyi bırakıyor', DoorOpen: 'Kapıyı açıyor', DoorClose: 'Kapıyı kapatıyor', Eat: 'Yiyor', Drink: 'Su içiyor', Handshake: 'El sıkışıyor', Wave: 'Selam veriyor', Defend: 'Savunuyor', Push: 'İtiyor', BounceWalk: 'Sıçrayarak yürüyor', CrossWalk: 'Çapraz yürüyor', TipWalk: 'Parmak ucunda yürüyor', HeelWalk: 'Topukta yürüyor', LimpWalk: 'Aksayarak yürüyor', MixStep: 'Yana karışık adım atıyor', CrossStep: 'Çapraz adım atıyor', SideRun: 'Yan koşuyor', Hop: 'Sekerek ilerliyor', OneLegHop: 'Tek ayakla sıçrıyor', FwdJump: 'İleri atlıyor', LongJump: 'Uzun atlıyor', Hurdle: 'Engel aşıyor', LandJump: 'Atlayıp iniyor', Crawl: 'Emekliyor', Prone: 'Sürünüyor', KneelWalk: 'Dizleri üzerinde ilerliyor', StairUp: 'Merdiven çıkıyor', StairDown: 'Merdiven iniyor', SlopeUp: 'Yokuş çıkıyor', SlopeDown: 'Yokuş iniyor', Rough: 'Engebeli zeminde yürüyor', StepOver: 'Engel aşıyor', Climb: 'Tırmanıyor', Sneak: 'Eğilerek geçiyor', ShortStep: 'Adım atıyor', OneStep: 'Adım atıyor', Recover: 'Toparlanıyor', Slip: 'Toparlanıyor', Death: 'Yere düşüyor', Turn90L: 'Sola dönüyor (90°)', Turn90R: 'Sağa dönüyor (90°)', Turn180: 'Geri dönüyor (180°)', Turn360: 'Kendi etrafında dönüyor', Turn45L: 'Yürürken sola yöneliyor', Turn45R: 'Yürürken sağa yöneliyor', RunTurn: 'Koşarken yön değiştiriyor', Pivot: 'Pivot dönüşü yapıyor', StandTurn: 'Durup yön değiştiriyor' };
 
 // Otur animasyonu GLB'de yok: kemiklerden kod ile üretiliyor.
 // Model +Z'ye bakıyor; uyluk -X ile öne, baldır +X ile geri döner.
@@ -247,6 +247,7 @@ function q(x, y, z) { return new THREE.Quaternion().setFromEuler(new THREE.Euler
 let stoolTimer = null;
 function play(name) {
   const next = actions[name]; if (!next || current === next) return;
+  yawBase = player.rotation.y;                            // yön değiştiren klipler bu açıdan başlar
   const prevName = current ? current.getClip().name : null;
   next.reset();
   if (next.timeScale < 0) next.time = next.getClip().duration;
@@ -582,7 +583,9 @@ new GLTFLoader().load('model.glb', (gltf) => {
   player.add(modelRoot);
   mixer = new THREE.AnimationMixer(modelRoot);
   mixer.addEventListener('finished', (e) => {
-    if (!ONESHOT.has(e.action.getClip().name)) return;
+    const nm = e.action.getClip().name;
+    if (!ONESHOT.has(nm)) return;
+    if (CONT[nm]) { active = CONT[nm]; play(active); setOn(active); return; }   // yürürken/koşarken dönüş: bitince Walk/Run'a devam
     active = null; play('Idle');
     btns.forEach((x) => x.classList.toggle('on', x.dataset.a === 'Idle'));
   });
@@ -1258,6 +1261,62 @@ function buildMoves() {
   gaitClip('Hop', { rocker: 0, T: 0.6, v: 1.1, s: 0.4, lift: 0.22, flex: 0.92, bob: -0.07, lean: 6, armA: 20, armF: -10, armBend: 60, armBend2: 10, twist: 2, toe: [0, 34], fwdArc: 0.08,
     arms: (f0) => ({ UpperArm_L: [-35 - 25 * Math.sin(2 * Math.PI * f0), 0, 8], UpperArm_R: [-35 - 25 * Math.sin(2 * Math.PI * f0), 0, -8] }) }, 1.2);
 
+  buildTurns();
+}
+
+// ---------------- 2) DÖNÜŞLER: her biri kendi klibi, gövde açısı YAW ile klip zamanına bağlı ----------------
+// Adım dönüşü: ayaklar dünya uzayında yere basar (IK), gövde adım adım döner. total>0 = sola.
+function turnSteps(name, total, n, d, o = {}) {
+  const dir = Math.sign(total), pre = o.pre || 0.1, post = 0.15, hk = o.headK ?? 0.4, out = o.out || 0;
+  const W = (x, z, a) => { const c = Math.cos(a * D2R), s = Math.sin(a * D2R); return [x * c + z * s, -x * s + z * c]; };
+  const pos = { L: [0.1, 0], R: [-0.1, 0] }, fy = { L: 0, R: 0 };
+  const ft = (k, up, yw) => { const sd = k === 'L' ? 1 : -1, pw = W(sd * 0.12, 1, yw);
+    return { p: [pos[k][0], ANK + (up[k] || 0), pos[k][1]], pitch: up[k] ? 14 : 0, yaw: fy[k], pole: [pw[0], 0, pw[1]] }; };
+  const key = (t, yw, up, hd, hip) => [t, { hip: [0, hip, 0], yaw: yw, b: { Spine: [3, 0, 0], Chest: [2, hd * 0.5, 0], Head: [-3, hd, 0], ...A(-6, 22, 0, out) }, L: ft('L', up, yw), R: ft('R', up, yw) }];
+  const keys = [key(0, 0, {}, 0, 0.955)];
+  let t = pre;
+  keys.push(key(t, 0, {}, dir * (o.preHead || 0), 0.955));
+  if (o.preHead) { t += 0.25; keys.push(key(t, 0, {}, dir * o.preHead, 0.955)); }
+  for (let i = 0; i < n; i++) {
+    const p0 = total * i / n, p1 = total * (i + 1) / n, k = ((i % 2 === 0) === (dir > 0)) ? 'L' : 'R', sd = k === 'L' ? 1 : -1;
+    const old = pos[k].slice(), tg = W(sd * 0.1, 0.02, p1), pm = (p0 + p1) / 2;
+    pos[k] = [(old[0] + tg[0]) / 2, (old[1] + tg[1]) / 2];
+    keys.push(key(t + d / 2, pm, { [k]: 0.1 }, clamp(hk * (p1 - pm), -70, 70), 0.945));
+    pos[k] = tg; fy[k] = p1;
+    keys.push(key(t + d, p1, {}, 0, 0.955));
+    t += d;
+  }
+  t += post; keys.push(key(t, total, {}, 0, 0.955));
+  keyClip(name, t, keys);
+}
+
+function buildTurns() {
+  turnSteps('Turn90L', 90, 2, 0.42, { headK: 0.5 });
+  turnSteps('Turn90R', -90, 2, 0.42, { headK: 0.5 });
+  turnSteps('Turn180', 180, 4, 0.38, { headK: 0.4 });
+  turnSteps('Turn360', 360, 8, 0.34, { headK: 0.3, out: 18 });
+  turnSteps('StandTurn', 120, 3, 0.45, { headK: 0.5, pre: 0.1, preHead: 55 });
+  // Pivot: tek ayak (sağ) yerde, çömelmiş, hızlı keskin dönüş
+  {
+    const W = (x, z, a) => { const c = Math.cos(a * D2R), s = Math.sin(a * D2R); return [x * c + z * s, -x * s + z * c]; };
+    const pk = (t, yw, hip, up, lx, lz, hd) => {
+      const rp = W(0.0, 0, 0), lp = W(lx, lz, yw), pl = W(0.12, 1, yw), pr = W(-0.12, 1, yw);
+      return [t, { hip: [0, hip, 0], yaw: yw, b: { Spine: [20, 0, 0], Chest: [8, hd * 0.5, 0], Head: [-22, hd, 0], ...A(-30, 60, 0, 14) },
+        R: { p: [-0.1, ANK, 0], pitch: 0, yaw: yw, pole: [pr[0], 0, pr[1]] },
+        L: { p: [lp[0], ANK + up, lp[1]], pitch: up ? 10 : 0, yaw: yw, pole: [pl[0], 0, pl[1]] } }];
+    };
+    keyClip('Pivot', 0.62, [
+      pk(0, 0, 0.96, 0, 0.1, 0, 0), pk(0.12, 0, 0.84, 0, 0.1, 0, 25), pk(0.2, 5, 0.82, 0.04, 0.26, -0.1, 40),
+      pk(0.42, 90, 0.82, 0.04, 0.26, -0.1, 0), pk(0.62, 90, 0.95, 0, 0.1, 0.02, 0)]);
+  }
+  // Yürürken yönelme ve koşarken yön değiştirme: yürüyüş/koşu + gövde eğimi, bitince Walk/Run'a devam (CONT)
+  const gt = (nm, dv, deg, base, dur) => gaitClip(nm, (u) => {
+    const bump = Math.sin(Math.PI * ss(0.1, 0.9, u)), lead = ss(0, 0.35, u) - ss(0.55, 0.9, u);
+    return { ...base, tiltZ: -dv * 3 * bump, arms: (f0, t, b) => ({ Head: [b.Head[0], dv * deg * 0.4 * lead, 0], Chest: [b.Chest[0], b.Chest[1] + dv * deg * 0.2 * bump, 0] }) };
+  }, dur, { yaw: (t) => dv * deg * ss(0.2, 0.8, t / dur) });
+  const WB = { pend: true, T: 1.0, v: 1.3, s: 0.6, lift: 0.07, flex: 0.992, bob: 0, lean: 2, armA: 25, armF: -4, armBend: 20, armBend2: 22, twist: 5, toe: [8, 22] };
+  gt('Turn45L', 1, 45, WB, 2); gt('Turn45R', -1, 45, WB, 2);
+  gt('RunTurn', 1, 60, { rocker: 0.1, armF: -10, armBend: 85, armBend2: 10, armOut: 4, T: 0.58, v: 4.4, s: 0.33, lift: 0.18, flex: 0.94, bob: -0.035, lean: 16, armA: 45, twist: 10, toe: [4, 36] }, 1.16);
 }
 
 // ---------- özellikler paneli ----------
@@ -1348,14 +1407,6 @@ btns.forEach((b) => b.addEventListener('click', () => {
   if (a === 'StandUp' && (!current || current.getClip().name !== 'Sit')) {   // oturmadan kalkılmaz
     stateEl.textContent = 'Zaten ayakta'; later(showState, 1200); return;
   }
-  if (TURNS[a]) {                                        // dönüş: yerinde, animasyon değiştirmeden
-    if (!turnRad) {
-      const [deg, spd] = TURNS[a];
-      const R = Math.PI / 180;
-      turnRad = deg * R; turnSpeed = spd * R; stateEl.textContent = 'Dönüyor';
-    }
-    return;
-  }
   if (a === 'Idle' || active === a) { active = null; play('Idle'); }
   else { active = a; play(a); }
   setOn(active || 'Idle');
@@ -1396,7 +1447,9 @@ addEventListener('resize', resize);
 const SPEED = { Walk: 1.6, Run: 4.2, WalkBack: -1.6, SlowWalk: 0.96, FastWalk: 2.24, LightRun: 2.94, Jog: 3.57, Sprint: 5.46, BackRun: -4.2, CrouchWalk: 0.96, HalfCrouchWalk: 1.4, Waddle: 1.2, BounceWalk: 1.6, CrossWalk: 1.2, TipWalk: 1.6, HeelWalk: 1.6, LimpWalk: 1.36, Hop: 1.2, FwdJump: 2.0, LongJump: 3.0, Hurdle: 2.0, Crawl: 0.96, Prone: 0.64, KneelWalk: 1.28, StairUp: 1.44, StairDown: 1.44, SlopeUp: 1.6, SlopeDown: 1.6, Rough: 1.28, Sneak: 1.28, StepOver: 0, Climb: 0 };
 const SIDE = { SideR: 1.2, SideL: -1.2, CrossWalk: 1.2, MixStep: 0.6, CrossStep: 0.8, SideRun: 2.8 };                 // yan yürüme: zemin yatay kayar
 let turnRad = 0, turnSpeed = 0;                          // dönüş: kalan açı ve hız (radyan/sn)
-const TURNS = { Turn90L: [90, 180], Turn90R: [-90, 180], Turn180: [180, 120], Turn360: [360, 180], Pivot: [90, 400], Turn45L: [45, 120], Turn45R: [-45, 120], RunTurn: [60, 240], StandTurn: [90, 150] };
+const TURNS = {};                                        // eski yerinde dönüş tablosu artık boş: dönüşler kendi klibi + YAW ile çalışır
+let yawBase = 0;                                         // yön değiştiren klip başlarken gövdenin açısı (radyan)
+const CONT = { Turn45L: 'Walk', Turn45R: 'Walk', RunTurn: 'Run' };   // tek seferlik dönüş bitince devam eden klip
 let seqTimer = null;
 let tumTarget = 0, tumSpeed = 0, fallDown = false;      // gövdeyi (player) öne/arkaya yatırma: hedef açı ve hız
 // Zamanlı diziler: [hareket, sonraki adıma kadar bekleme ms]
@@ -1420,7 +1473,7 @@ function runSeq(list, i = 0) {
   else { active = nm === 'Idle' ? null : nm; setOn(active || 'Idle'); }   // dizi bitince buton gerçek duruma uyar
 }   // [derece, derece/sn]
 const HOLD = new Set(['Sit', 'Crouch', 'Kneel', 'PickUp']);        // son pozda kalır
-const ONESHOT = new Set(['Hit', 'Attack', 'Defend', 'StandUp', 'PutDown', 'Handshake', 'Wave', 'DoorOpen', 'DoorClose', 'Eat', 'Drink', 'Push', 'FwdJump', 'LongJump', 'Hurdle', 'LandJump', 'StepOver', 'Climb']);               // bir kez oynar, sonra Boşta'ya döner
+const ONESHOT = new Set(['Hit', 'Attack', 'Defend', 'StandUp', 'PutDown', 'Handshake', 'Wave', 'DoorOpen', 'DoorClose', 'Eat', 'Drink', 'Push', 'FwdJump', 'LongJump', 'Hurdle', 'LandJump', 'StepOver', 'Climb', 'Turn90L', 'Turn90R', 'Turn180', 'Turn360', 'Turn45L', 'Turn45R', 'RunTurn', 'Pivot', 'StandTurn']);               // bir kez oynar, sonra Boşta'ya döner
 // ---------- hareket eşyaları: elma, bardak, kutu, kapı (yalnızca ilgili hareket sırasında görünür) ----------
 const propMat = (c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.6 });
 const apple = new THREE.Mesh(new THREE.SphereGeometry(0.045, 16, 12), propMat(0xc0392b));
@@ -1502,6 +1555,11 @@ function tick() {
     const step = Math.sign(turnRad) * Math.min(Math.abs(turnRad), turnSpeed * dt);
     player.rotation.y += step; turnRad -= step;
     if (Math.abs(turnRad) < 1e-4) { turnRad = 0; if (!fallDown) stateEl.textContent = LABEL[current ? current.getClip().name : 'Idle'] || 'Boşta'; }
+  }
+  {
+    const cn = current ? current.getClip().name : 'Idle';
+    if (YAW[cn]) { if (!fallDown && !turnRad) player.rotation.y = yawBase + YAW[cn](current.time) * D2R; }
+    else yawBase = player.rotation.y;
   }
   if (skel.visible && modelRoot) updateSkeleton();
 
