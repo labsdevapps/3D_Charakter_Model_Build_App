@@ -1,0 +1,6 @@
+Male and Female anatomical base meshes
+Source: Innerscene Free Parts Library
+Derived from MakeHuman CC0 assets
+License: CC0 1.0
+Male: https://www.innerscene.com/tools/library/3d-parts/male-base-mesh-3d-person-rigged-a-pose-380e6d89
+Female: https://www.innerscene.com/tools/library/3d-parts/female-base-mesh-3d-person-rigged-a-pose-dba97ed5

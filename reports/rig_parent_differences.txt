@@ -1,0 +1,5 @@
+Erkek eklem: 163
+Kadın eklem: 163
+Farklı bağlantı: 1
+
+root: ERKEK [base_male_body.rig] | KADIN [base_female_body.rig]

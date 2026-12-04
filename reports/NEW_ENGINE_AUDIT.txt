@@ -1,0 +1,1914 @@
+========== YENİ KARAKTER MOTORU TEKNİK DENETİM ==========
+
+HTML: app/src/main/assets/www/index.html
+Toplam satır: 1979
+
+========== DAHA ÖNCE GÖNDERİLMEYEN HTML BÖLÜMLERİ ==========
+
+===== SATIR 1-559 =====
+   1: <!DOCTYPE html>
+   2: <html lang="tr">
+   3: <head>
+   4: <meta charset="utf-8">
+   5: <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+   6: <title>3D Karakter</title>
+   7: <style>
+   8:   :root { --bg:#b9cbdc; --ink:#1d2733; --panel:#f4f6f8; --line:#1d2733; --accent:#e65a28; }
+   9:   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  10:   html, body { margin:0; height:100%; overflow:hidden; background:var(--bg); color:var(--ink);
+  11:                font-family: system-ui, sans-serif; user-select:none; -webkit-user-select:none; }
+  12:   #app { position:fixed; inset:0; display:grid; grid-template-columns: minmax(0, 1fr) minmax(150px, 38%);
+  13:          grid-template-rows: 1fr; padding-top: env(safe-area-inset-top, 0px); }
+  14:   #view { position:relative; grid-column:1; grid-row:1; border:2px solid var(--line); overflow:hidden; touch-action:none; }
+  15:   #view canvas { display:block; width:100%; height:100%; }
+  16:   #props { grid-column:2; grid-row:1; border:2px solid var(--line); border-left:none; background:var(--panel);
+  17:            overflow-y:auto; overscroll-behavior:contain; -webkit-overflow-scrolling:touch; padding:10px 8px calc(env(safe-area-inset-bottom, 0px) + 16px); }
+  18:   #props h2 { position:sticky; top:-10px; z-index:3; background:var(--panel); padding:8px 0; }
+  19:   .secBtn { display:flex; width:100%; justify-content:space-between; align-items:center; box-sizing:border-box; padding:10px 12px; margin:6px 0;
+  20:     border:2px solid var(--line); border-radius:10px; background:#fff; font:inherit; font-weight:700; font-size:14px; letter-spacing:.04em; text-transform:uppercase; color:var(--ink); cursor:pointer; }
+  21:   #bodyPanel[hidden], #skeletonPanel[hidden], #propsBody[hidden], #moveBody[hidden] { display:none; }
+  22:   .bodyChoices { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin:12px 0; }
+  23:   .bodyChoice { min-height:52px; border:2px solid var(--line); border-radius:12px;
+  24:     background:#fff; color:var(--ink); font:inherit; font-size:15px; font-weight:800; cursor:pointer; }
+  25:   .bodyChoice.on { background:var(--accent); border-color:var(--accent); color:#fff; }
+  26: 
+  27:   .menuGroup { border-top:1px solid rgba(29,39,51,.18); padding:9px 0 3px; }
+  28:   .menuGroup h3 { margin:0 0 7px; font-size:12px; }
+  29:   .menuGroup .seg { display:grid; grid-template-columns:1fr; }
+  30:   .menuGroup .seg button { min-height:36px; text-align:left; }
+  31:   .seg button:disabled { opacity:.42; border-style:dashed; }
+  32:   .hint { font-size:10px; opacity:.68; line-height:1.35; margin:5px 0 8px; }
+  33:   #props h2 { margin:0 0 6px; font-size:14px; letter-spacing:.04em; text-transform:uppercase; }
+  34:   .prop { margin:0 0 12px; }
+  35:   .prop label { display:block; font-size:12px; font-weight:700; margin-bottom:5px; }
+  36:   .sw { display:flex; flex-wrap:wrap; gap:6px; }
+  37:   .sw button { width:26px; height:26px; border-radius:50%; border:2px solid rgba(29,39,51,.35); padding:0; }
+  38:   .sw button.on { border-color:var(--ink); box-shadow:0 0 0 2px #fff inset; transform:scale(1.1); }
+  39:   .sw button.none { background:repeating-linear-gradient(45deg,#fff,#fff 4px,#ccc 4px,#ccc 8px); }
+  40:   input[type=range] { width:100%; accent-color:var(--accent); }
+  41:   .seg { display:flex; gap:6px; flex-wrap:wrap; }
+  42:   .seg button { border-radius:10px; padding:6px 10px; background:#fff; font-weight:700; font-size:12px; color:var(--ink); border:2px solid rgba(29,39,51,.35); }
+  43:   .seg button.on { background:var(--accent); color:#fff; border-color:var(--accent); }
+  44:   #tools { position:absolute; left:8px; top:34px; z-index:2; display:flex; flex-direction:row; gap:8px; }
+  45:   #tools button { width:58px; height:58px; border-radius:50%; border:2px solid var(--line); background:rgba(255,255,255,.9);
+  46:                   font-size:11px; font-weight:700; color:var(--ink); padding:0; }
+  47:   #tools button.on { background:var(--accent); border-color:var(--accent); color:#fff; }
+  48:   #saveBtn { position:absolute; left:8px; bottom:12px; z-index:3; padding:10px 18px; border-radius:20px; border:2px solid var(--accent);
+  49:     background:#fff; color:var(--accent); font:inherit; font-weight:600; cursor:pointer; }
+  50:   #saveMenu { position:absolute; left:8px; bottom:62px; z-index:3; background:#fff; border:1px solid var(--line); border-radius:12px;
+  51:     padding:8px; display:flex; flex-direction:column; gap:6px; box-shadow:0 4px 14px rgba(0,0,0,.15); }
+  52:   #saveMenu[hidden] { display:none; }
+  53:   #saveMenu button { padding:8px 14px; border-radius:14px; border:2px solid var(--line); background:#fff; font:inherit; cursor:pointer; }
+  54:   #btns { display:grid; grid-template-columns:1fr; gap:6px; }
+  55:   #btns button { min-height:38px; border-radius:10px; border:2px solid var(--line); background:#fff;
+  56:                  font-size:13px; font-weight:700; color:var(--ink); }
+  57:   #btns button.on { background:var(--accent); border-color:var(--accent); color:#fff; }
+  58:   #moveSearch { width:100%; box-sizing:border-box; padding:8px 10px; margin:2px 0 8px; border:2px solid var(--line); border-radius:10px;
+  59:     background:#fff; font:inherit; font-size:14px; color:var(--ink); }
+  60:   #state { position:absolute; left:8px; top:8px; font-size:12px; font-weight:700; text-shadow:0 1px 0 rgba(255,255,255,.7);
+  61:            pointer-events:none; }
+  62:   #msg { position:fixed; inset:0; z-index:9; display:flex; align-items:center; justify-content:center; text-align:center;
+  63:          padding:24px; background:var(--bg); font-size:16px; }
+  64:   #msg.err { color:#9b1c1c; }
+  65:   @media (max-width: 420px) { #app { grid-template-columns:minmax(0, 1fr) minmax(142px, 42%); } #tools button { width:48px;height:48px; } }
+  66:   @media (orientation: landscape) { #app { grid-template-columns: 1fr 260px; } }
+  67: </style>
+  68: </head>
+  69: <body>
+  70: <div id="msg">Model yükleniyor…</div>
+  71: <div id="app">
+  72:   <div id="view"><div id="state">Boşta</div>
+  73:     <button id="saveBtn">Kaydet</button>
+  74:     <div id="saveMenu" hidden>
+  75:       <button data-f="glb">.glb</button>
+  76:       <button data-f="gltf">.gltf</button>
+  77:       <button data-f="obj">.obj</button>
+  78:     </div>
+  79:     <div id="tools">
+  80:       <button data-panel="body">Body</button>
+  81:       <button data-panel="skeleton" data-l="skel" class="on">İskelet</button>
+  82:     </div>
+  83:   </div>
+  84:   <aside id="props">
+  85:     <div id="bodyPanel" hidden>
+  86:       <h2>Beden</h2>
+  87:       <div class="bodyChoices" role="group" aria-label="Beden modeli">
+  88:         <button type="button" id="bodyMaleBtn" class="bodyChoice" aria-pressed="false">Erkek</button>
+  89:         <button type="button" id="bodyFemaleBtn" class="bodyChoice" aria-pressed="false">Kadın</button>
+  90:       </div>
+  91:       <p id="bodyChoiceStatus" class="hint" aria-live="polite">Bir beden modeli seçin.</p>
+  92:       <div id="propList" hidden></div>
+  93:     </div>
+  94:     <div id="skeletonPanel">
+  95:       <button class="secBtn" data-sec="moveBody" aria-expanded="true">Hareket ▾</button>
+  96:       <div id="moveBody"><input id="moveSearch" type="search" placeholder="Hareket ara…" autocomplete="off" aria-label="Hareket ara">
+  97:     <section class="menuGroup"><h3>Temel hareketler</h3><div id="btns" class="seg">
+  98:       <button data-a="Idle">Boşta</button><button data-a="Walk">Yürü</button>
+  99:       <button data-a="Run">Koş</button><button data-a="Sit">Otur</button>
+ 100:     </div></section>
+ 101:     <section class="menuGroup"><h3>Yer değiştirme · Yön ve yürüyüş</h3><div class="seg">
+ 102:       <button data-a="WalkBack">Geri yürüme</button>
+ 103:       <button data-a="SideR">Sağa yan yürüme</button>
+ 104:       <button data-a="SideL">Sola yan yürüme</button>
+ 105:       <button data-a="CrossWalk">Çapraz yürüme</button>
+ 106:       <button data-a="March">Yerinde sayma / marş</button>
+ 107:       <button data-a="TipWalk">Parmak ucunda yürüme</button>
+ 108:       <button data-a="HeelWalk">Topuk üzerinde yürüme</button>
+ 109:       <button data-a="SlowWalk">Yavaş ve temkinli yürüme</button>
+ 110:       <button data-a="FastWalk">Hızlı adımlarla yürüme</button>
+ 111:       <button data-a="LimpWalk">Aksayarak yürüme</button>
+ 112:       <button data-a="Waddle">Paytak / kısa adımlı yürüme</button>
+ 113:       <button data-a="MixStep">Yana karışık adım</button>
+ 114:       <button data-a="CrossStep">Çapraz adım</button>
+ 115:     </div></section>
+ 116:     <section class="menuGroup"><h3>Koşu ve sıçrayarak ilerleme</h3><div class="seg">
+ 117:       <button data-a="LightRun">Hafif koşu</button>
+ 118:       <button data-a="Sprint">Sprint / depar</button>
+ 119:       <button data-a="BackRun">Geri koşu</button>
+ 120:       <button data-a="SideRun">Yan koşu</button>
+ 121:       <button data-a="Halt">Koşudan durma</button>
+ 122:       <button data-a="Accel">Hızlanma / yavaşlama geçişi</button>
+ 123:       <button data-a="Jog">Jogging</button>
+ 124:       <button data-a="Hop">Sekerek ilerleme</button>
+ 125:       <button data-a="BounceWalk">Hafif sıçrayarak yürüme</button>
+ 126:       <button data-a="Jump">Çift ayak zıplama</button>
+ 127:       <button data-a="OneLegHop">Tek ayak sıçrama</button>
+ 128:       <button data-a="FwdJump">İleri atlama</button>
+ 129:       <button data-a="LongJump">Uzun atlama</button>
+ 130:       <button data-a="Hurdle">Engel üzerinden atlama</button>
+ 131:       <button data-a="LandJump">Atlayıp yere iniş</button>
+ 132:     </div></section>
+ 133:     <section class="menuGroup"><h3>Dönüşler ve yön değiştirme</h3><div class="seg">
+ 134:       <button data-a="Turn90L">90° sola dönme</button>
+ 135:       <button data-a="Turn90R">90° sağa dönme</button>
+ 136:       <button data-a="Turn180">180° geri dönme</button>
+ 137:       <button data-a="Turn360">360° kendi etrafında dönme</button>
+ 138:       <button data-a="Turn45L">Yürürken sola yönelme</button>
+ 139:       <button data-a="Turn45R">Yürürken sağa yönelme</button>
+ 140:       <button data-a="RunTurn">Koşarken yön değiştirme</button>
+ 141:       <button data-a="Pivot">Keskin dönüş / pivot</button>
+ 142:       <button data-a="StandTurn">Durup yön değiştirme</button>
+ 143:     </div></section>
+ 144:     <section class="menuGroup"><h3>Seviye, zemin ve engeller</h3><div class="seg">
+ 145:       <button data-a="CrouchWalk">Çömelerek ilerleme</button>
+ 146:       <button data-a="HalfCrouchWalk">Yarı çömelerek yürüme</button>
+ 147:       <button data-a="Crawl">Emekleme</button>
+ 148:       <button data-a="Prone">Sürünme</button>
+ 149:       <button data-a="KneelWalk">Dizler üzerinde ilerleme</button>
+ 150:       <button data-a="Roll">Yerde yuvarlanma</button>
+ 151:       <button data-a="StairUp">Merdiven çıkma</button>
+ 152:       <button data-a="StairDown">Merdiven inme</button>
+ 153:       <button data-a="SlopeUp">Yokuş yukarı yürüme</button>
+ 154:       <button data-a="SlopeDown">Yokuş aşağı yürüme</button>
+ 155:       <button data-a="Rough">Engebeli zeminde yürüme</button>
+ 156:       <button data-a="StepOver">Alçak engelin üzerinden geçme</button>
+ 157:       <button data-a="Climb">Yüksek engelin üzerinden tırmanma</button>
+ 158:       <button data-a="Sneak">Dar alandan eğilerek geçme</button>
+ 159:       <button data-a="ShortStep">Bir noktadan diğerine adım atma</button>
+ 160:     </div></section>
+ 161:     <section class="menuGroup"><h3>Yürüme ve koşu geçişleri</h3><div class="seg">
+ 162:       <button data-a="Start">Dururken yürümeye başlama</button>
+ 163:       <button data-a="Stop">Yürürken tamamen durma</button>
+ 164:       <button data-a="ToRun">Yürüyüşten koşuya geçiş</button>
+ 165:       <button data-a="ToWalk">Koşudan yürüyüşe geçiş</button>
+ 166:       <button data-a="StepBack">Yürürken geriye adım alma</button>
+ 167:       <button data-a="OneStep">Bir adım öne / arkaya</button>
+ 168:       <button data-a="Recover">Denge kaybedince toparlanma adımı</button>
+ 169:       <button data-a="Slip">Kayma sonrası adımla toparlanma</button>
+ 170:     </div></section>
+ 171:     <section class="menuGroup"><h3>Seviye ve denge</h3><div class="seg">
+ 172:       <button data-a="Crouch">Çömel</button><button data-a="Kneel">Diz çök</button>
+ 173:       <button data-a="Fall">Düş / kalk</button><button data-a="Balance">Denge kur</button>
+ 174:       <button data-a="StandUp">Ayağa kalk</button>
+ 175:     </div></section>
+ 176:     <section class="menuGroup"><h3>Etkileşim ve günlük eylemler</h3><div class="seg">
+ 177:       <button data-a="PickUp">Nesne al</button><button data-a="PutDown">Nesne bırak</button>
+ 178:       <button data-a="Push">İt / çek</button>
+ 179:       <button data-a="DoorOpen">Kapı aç</button><button data-a="DoorClose">Kapı kapat</button>
+ 180:       <button data-a="Eat">Yemek ye</button><button data-a="Drink">Su iç</button>
+ 181:       <button data-a="Handshake">El sıkışma</button><button data-a="Wave">Selamlama</button>
+ 182:     </div></section>
+ 183:     <section class="menuGroup"><h3>Fiziksel tepki</h3><div class="seg">
+ 184:       <button data-a="Attack">Saldır</button><button data-a="Defend">Savun</button>
+ 185:       <button data-a="Hit">Darbe al</button>
+ 186:       <button data-a="Dizzy">Sersemle</button><button data-a="Death">Ölüm / yere düşüş</button>
+ 187:     </div></section>
+ 188:     <p class="hint">Hareketler yaklaşık pozlarla çalışır. Merdiven, yokuş ve engel hareketleri sahnede merdiven, yokuş ya da engel olmadığı için şimdilik yalnızca duruşu ve yürüyüş biçimini değiştirir.</p>
+ 189:       </div>
+ 190:     </div>
+ 191:   </aside>
+ 192: </div>
+ 193: 
+ 194: <script type="importmap">
+ 195: { "imports": { "three": "./lib/three.module.js", "three/addons/": "./lib/" } }
+ 196: </script>
+ 197: <script type="module">
+ 198: import * as THREE from 'three';
+ 199: import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+ 200: import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
+ 201: import { OBJExporter } from 'three/addons/exporters/OBJExporter.js';
+ 202: 
+ 203: const msg = document.getElementById('msg');
+ 204: const view = document.getElementById('view');
+ 205: const stateEl = document.getElementById('state');
+ 206: 
+ 207: // ---------- sahne ----------
+ 208: const renderer = new THREE.WebGLRenderer({ antialias: true });
+ 209: renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+ 210: renderer.shadowMap.enabled = true;
+ 211: renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+ 212: view.prepend(renderer.domElement);
+ 213: 
+ 214: const scene = new THREE.Scene();
+ 215: scene.background = new THREE.Color(0xb9cbdc);
+ 216: scene.fog = new THREE.Fog(0xb9cbdc, 8, 24);
+ 217: const camera = new THREE.PerspectiveCamera(40, 1, 0.1, 100);
+ 218: 
+ 219: scene.add(new THREE.HemisphereLight(0xffffff, 0x8a8f99, 1.1));
+ 220: const sun = new THREE.DirectionalLight(0xffffff, 2.0);
+ 221: sun.position.set(3, 6, 4);
+ 222: sun.castShadow = true;
+ 223: sun.shadow.mapSize.set(1024, 1024);
+ 224: Object.assign(sun.shadow.camera, { left: -3, right: 3, top: 3, bottom: -3, near: 1, far: 20 });
+ 225: sun.shadow.bias = -0.0005;
+ 226: scene.add(sun);
+ 227: 
+ 228: const ground = new THREE.Mesh(new THREE.PlaneGeometry(100, 100), new THREE.MeshStandardMaterial({ color: 0xd9dde2, roughness: 1 }));
+ 229: ground.rotation.x = -Math.PI / 2;
+ 230: ground.receiveShadow = true;
+ 231: scene.add(ground);
+ 232: 
+ 233: // yürürken/koşarken yer çizgileri geriye kayar (karakter yerinde durur)
+ 234: const grid = new THREE.GridHelper(60, 60, 0x9aa3ad, 0xc3c9d0);
+ 235: grid.position.y = 0.002;
+ 236: scene.add(grid);
+ 237: 
+ 238: // oturma için tabure
+ 239: const stool = new THREE.Group();
+ 240: const woodMat = new THREE.MeshStandardMaterial({ color: 0x8a6a4a, roughness: 0.8 });
+ 241: const seat = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.05, 0.42), woodMat);
+ 242: seat.position.y = 0.43; seat.castShadow = seat.receiveShadow = true;
+ 243: stool.add(seat);
+ 244: [[-0.17, -0.17], [0.17, -0.17], [-0.17, 0.17], [0.17, 0.17]].forEach(([x, z]) => {
+ 245:   const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.41, 8), woodMat);
+ 246:   leg.position.set(x, 0.205, z); leg.castShadow = true; stool.add(leg);
+ 247: });
+ 248: stool.position.set(0, 0, -0.43);   // ayaklar yerinde kalır, kalça geriye tabureye oturur
+ 249: stool.visible = false;
+ 250: scene.add(stool);
+ 251: 
+ 252: // ---------- karakter ----------
+ 253: const player = new THREE.Group();
+ 254: scene.add(player);
+ 255: let mixer = null, current = null, modelRoot = null;
+ 256: let bodyRoot = null;
+ 257: let bodyLoadToken = 0;
+ 258: let bodyRetargetPairs = [];
+ 259: // GLB'de (model.glb) bulunan klipler kod tarafından üzerine yazılmaz.
+ 260: // Böylece Blender'da yapılan düzenlemeler korunur. timeScale gibi ayarlar yine uygulanır.
+ 261: const glbClipNames = new Set();
+ 262: const actions = new Proxy({}, {
+ 263:   set(target, key, value) {
+ 264:     if (glbClipNames.has(key) && key in target) return true;
+ 265:     target[key] = value;
+ 266:     return true;
+ 267:   },
+ 268: });
+ 269: const mats = {};            // yalnızca iskelet malzemeleri (bone, teeth)
+ 270: const LABEL = { Idle: 'Boşta', Walk: 'Yürüyor', Run: 'Koşuyor', Sit: 'Oturuyor', WalkBack: 'Geri yürüyor', Jump: 'Zıplıyor', Crouch: 'Çömeliyor', Kneel: 'Diz çöküyor', Balance: 'Denge kuruyor', Hit: 'Darbe alıyor', Attack: 'Saldırıyor', Dizzy: 'Sersemliyor', March: 'Yerinde sayıyor', SlowWalk: 'Yavaş yürüyor', FastWalk: 'Hızlı yürüyor', LightRun: 'Hafif koşuyor', Jog: 'Jogging yapıyor', Sprint: 'Sprint atıyor', BackRun: 'Geri koşuyor', StandUp: 'Ayağa kalkıyor', CrouchWalk: 'Çömelerek ilerliyor', HalfCrouchWalk: 'Yarı çömelmiş yürüyor', Waddle: 'Paytak yürüyor', SideR: 'Sağa yan yürüyor', SideL: 'Sola yan yürüyor', PickUp: 'Nesneyi alıyor', PutDown: 'Nesneyi bırakıyor', DoorOpen: 'Kapıyı açıyor', DoorClose: 'Kapıyı kapatıyor', Eat: 'Yiyor', Drink: 'Su içiyor', Handshake: 'El sıkışıyor', Wave: 'Selam veriyor', Defend: 'Savunuyor', Push: 'İtiyor', BounceWalk: 'Sıçrayarak yürüyor', CrossWalk: 'Çapraz yürüyor', TipWalk: 'Parmak ucunda yürüyor', HeelWalk: 'Topukta yürüyor', LimpWalk: 'Aksayarak yürüyor', MixStep: 'Yana karışık adım atıyor', CrossStep: 'Çapraz adım atıyor', SideRun: 'Yan koşuyor', Hop: 'Sekerek ilerliyor', OneLegHop: 'Tek ayakla sıçrıyor', FwdJump: 'İleri atlıyor', LongJump: 'Uzun atlıyor', Hurdle: 'Engel aşıyor', LandJump: 'Atlayıp iniyor', Crawl: 'Emekliyor', Prone: 'Sürünüyor', KneelWalk: 'Dizleri üzerinde ilerliyor', StairUp: 'Merdiven çıkıyor', StairDown: 'Merdiven iniyor', SlopeUp: 'Yokuş çıkıyor', SlopeDown: 'Yokuş iniyor', Rough: 'Engebeli zeminde yürüyor', StepOver: 'Engel aşıyor', Climb: 'Tırmanıyor', Sneak: 'Eğilerek geçiyor', ShortStep: 'Adım atıyor', OneStep: 'Adım atıyor', Recover: 'Toparlanıyor', Slip: 'Toparlanıyor', Death: 'Yere düşüyor', Turn90L: 'Sola dönüyor (90°)', Turn90R: 'Sağa dönüyor (90°)', Turn180: 'Geri dönüyor (180°)', Turn360: 'Kendi etrafında dönüyor', Turn45L: 'Yürürken sola yöneliyor', Turn45R: 'Yürürken sağa yöneliyor', RunTurn: 'Koşarken yön değiştiriyor', Pivot: 'Pivot dönüşü yapıyor', StandTurn: 'Durup yön değiştiriyor' };
+ 271: 
+ 272: Object.assign(LABEL, { Start: 'Yürümeye başlıyor', Stop: 'Duruyor', ToRun: 'Koşuya geçiyor', ToWalk: 'Yürüyüşe geçiyor', Halt: 'Koşudan duruyor', Accel: 'Hızlanıp yavaşlıyor', StepBack: 'Geri adım alıyor', Recover: 'Dengesini topluyor', Slip: 'Kayma sonrası toparlanıyor', Fall: 'Düşüyor', Roll: 'Yerde yuvarlanıyor' });
+ 273: // Otur animasyonu GLB'de yok: kemiklerden kod ile üretiliyor.
+ 274: // Model +Z'ye bakıyor; uyluk -X ile öne, baldır +X ile geri döner.
+ 275: function q(x, y, z) { return new THREE.Quaternion().setFromEuler(new THREE.Euler(x, y, z)); }
+ 276: let stoolTimer = null;
+ 277: function play(name) {
+ 278:   const next = actions[name]; if (!next || current === next) return;
+ 279:   yawBase = player.rotation.y;                            // yön değiştiren klipler bu açıdan başlar
+ 280:   const prevName = current ? current.getClip().name : null;
+ 281:   next.reset();
+ 282:   if (next.timeScale < 0) next.time = next.getClip().duration;
+ 283:   if (HOLD.has(name) || ONESHOT.has(name)) { next.setLoop(THREE.LoopOnce, 1); next.clampWhenFinished = true; }
+ 284:   else next.setLoop(THREE.LoopRepeat, Infinity);
+ 285:   next.enabled = true;
+ 286:   next.play();
+ 287:   if (current) current.crossFadeTo(next, 0.3, false);
+ 288:   current = next;
+ 289:   stateEl.textContent = LABEL[name] || name;
+ 290: 
+ 291:   clearTimeout(stoolTimer);
+ 292:   if (name === 'Sit') stool.visible = true;
+ 293:   else if (prevName === 'Sit') stoolTimer = setTimeout(() => { stool.visible = false; }, 350);
+ 294: }
+ 295: 
+ 296: // ---------- iskelet görünümü ----------
+ 297: const skel = new THREE.Group(); scene.add(skel);
+ 298: const links = [];            // kemik çubukları
+ 299: const wires = [];            // gövdeye bağlı görsel çubuklar (kürek kemiği): { fa(), fb(), mesh }
+ 300: const joints = [];           // eklem küreleri
+ 301: const STUB = { Foot_L: [0, 0, 0.2], Foot_R: [0, 0, 0.2], Head: [0, 0.22, 0] };
+ 302: const FINGER_RE = /^(Thumb|Index|Middle|Ring|Pinky)/;     // el parmak kemikleri (poz kodu bunu kullanır)
+ 303: const TOE_RE = /^(BigToe|SecondToe|ThirdToe|FourthToe|LittleToe)/;   // ayak parmak kemikleri
+ 304: const SMALL_RE = new RegExp(FINGER_RE.source + '|' + TOE_RE.source);   // küçük çizilenler (parmaklar)
+ 305: const va = new THREE.Vector3(), vb = new THREE.Vector3(), dv = new THREE.Vector3(), UPV = new THREE.Vector3(0, 1, 0);
+ 306: 
+ 307: // Blender tarzı kemik: baş (y=0) → geniş halka (y=0.1) → uç (y=1). Genişlik = 0.2 × uzunluk (scale ile verilir).
+ 308: function makeOctaGeom() {
+ 309:   const H = [0, 0, 0], T = [0, 1, 0], r = 0.1;
+ 310:   const R = [[-0.5, r, -0.5], [0.5, r, -0.5], [0.5, r, 0.5], [-0.5, r, 0.5]];
+ 311:   const tris = [];
+ 312:   for (let i = 0; i < 4; i++) { const a = R[i], b = R[(i + 1) % 4]; tris.push(H, b, a, T, a, b); }
+ 313:   const g = new THREE.BufferGeometry();
+ 314:   g.setAttribute('position', new THREE.Float32BufferAttribute(tris.flat(), 3));
+ 315:   g.computeVertexNormals();
+ 316:   return g;
+ 317: }
+ 318: const OCTA = makeOctaGeom();
+ 319: const SCAPULA = false;   // Blender tarzı iskelette kürek kemiği çerçevesi yok
+ 320: 
+ 321: function buildSkeleton() {
+ 322:   const bones = []; modelRoot.traverse((o) => { if (o.isBone) bones.push(o); });
+ 323:   // tüm kemikler kuru kafayla aynı kemik rengi ve aynı malzeme tipi: iskelet tek bütün görünür
+ 324:   const boneColor = new THREE.Color(0xb9bcc0);
+ 325:   const boneMat = new THREE.MeshStandardMaterial({ color: boneColor, roughness: 0.7, metalness: 0, flatShading: true, depthTest: false, transparent: true });
+ 326:   const rootMat = new THREE.MeshBasicMaterial({ color: 0x8a929b, depthTest: false, transparent: true });
+ 327:   bones.forEach((bn) => {
+ 328:     const isRoot = bn.name === 'Root';     // zemindeki kök: küçük gri nokta (kemik değil), çubuk çizilmez
+ 329:     const isFinger = SMALL_RE.test(bn.name);
+ 330:     const isLimb = /^(UpperArm|LowerArm|UpperLeg|LowerLeg)_[LR]$/.test(bn.name);   // kol ve bacak kemikleri (şekil için)
+ 331:     const mat = isRoot ? rootMat : boneMat;
+ 332:     const hideJoint = false;
+ 333:     const jointR = isRoot ? 0.02 : isFinger ? 0.0075 : /^(LowerArm|LowerLeg)_[LR]$/.test(bn.name) ? 0.024 : 0.017;   // eklemler referans iskelete yakın: küçük kemik uçları
+ 334:     const jm = new THREE.Mesh(new THREE.SphereGeometry(jointR, isFinger ? 8 : 14, isFinger ? 6 : 10), mat);
+ 335:     jm.renderOrder = 11; jm.visible = !hideJoint; skel.add(jm); joints.push({ bone: bn, mesh: jm, hidden: hideJoint });
+ 336:     if (isRoot) return;
+ 337:     const kids = bn.children.filter((x) => x.isBone);
+ 338:     const ends = kids.length ? kids.map((k) => ({ b: k })) : (STUB[bn.name] ? [{ stub: new THREE.Vector3(...STUB[bn.name]) }] : []);
+ 339:     ends.forEach((e) => {
+ 340:       const lm = new THREE.Mesh(OCTA, mat);
+ 341:       lm.renderOrder = 10; lm.userData.octa = true; skel.add(lm); links.push({ a: bn, end: e, mesh: lm });
+ 342:     });
+ 343:   });
+ 344:   // Köprücük kemiği (görsel): boyun tabanından omuz eklemine. Sadece çizim; kemik yapısına dokunmaz.
+ 345:   const neckBone = bones.find((b) => b.name === 'Neck');
+ 346:   ['L', 'R'].forEach((s) => {
+ 347:     const armBone = bones.find((b) => b.name === 'UpperArm_' + s);
+ 348:     if (!neckBone || !armBone) return;
+ 349:     const cm = new THREE.Mesh(OCTA, boneMat);
+ 350:     cm.renderOrder = 10; cm.userData.octa = true; skel.add(cm); links.push({ a: neckBone, end: { b: armBone }, mesh: cm });
+ 351:   });
+ 352:   // Kürek kemikleri (görsel): sırtta üçgen çerçeve. Göğüs kemiğine göre sabit ofsetli; animasyonla birlikte hareket eder.
+ 353:   // Yön: yüz yönü = çene ucu - kafa (yatay düzlem). Sırt = yüzün tersi.
+ 354:   modelRoot.updateMatrixWorld(true);
+ 355:   const bByName = (n) => bones.find((b) => b.name === n);
+ 356:   const cB = bByName('Chest'), hB = bByName('Head'), jB = bByName('JawTip'), nB = bByName('Neck'), hpB = bByName('Hips');
+ 357:   const aL = bByName('UpperArm_L'), aR = bByName('UpperArm_R');
+ 358:   if (SCAPULA && cB && hB && jB && nB && hpB && aL && aR) {
+ 359:     const wp = (b) => b.getWorldPosition(new THREE.Vector3());
+ 360:     const up = wp(nB).sub(wp(hpB)).normalize();
+ 361:     const fw = wp(jB).sub(wp(hB));
+ 362:     fw.addScaledVector(up, -fw.dot(up)).normalize();
+ 363:     const lat = wp(aL).sub(wp(aR));
+ 364:     lat.addScaledVector(up, -lat.dot(up)).normalize();          // lat: sol omuz yönü
+ 365:     const cOrigin = wp(cB);
+ 366:     const invM = new THREE.Matrix3().setFromMatrix4(new THREE.Matrix4().copy(cB.matrixWorld).invert());
+ 367:     const toLocal = (w) => w.clone().applyMatrix3(invM);
+ 368:     // her karede göğüs kemiğinin güncel dönüşümü kullanılır (animasyonla birlikte döner)
+ 369:     const toWorldFromChest = (lv, out) => {
+ 370:       cB.getWorldPosition(out);
+ 371:       const m3 = new THREE.Matrix3().setFromMatrix4(cB.matrixWorld);
+ 372:       return out.add(lv.clone().applyMatrix3(m3));
+ 373:     };
+ 374:     ['L', 'R'].forEach((s) => {
+ 375:       const sg = s === 'L' ? 1 : -1;                              // lateral işaret
+ 376:       const arm = s === 'L' ? aL : aR;
+ 377:       const shoulderOff = wp(arm).sub(cOrigin);
+ 378:       const back = fw.clone().multiplyScalar(-1);
+ 379:       const A = shoulderOff.clone().addScaledVector(fw, -0.03);                                          // eklem çukuru (omuz)
+ 380:       const M = lat.clone().multiplyScalar(-sg * 0.035).addScaledVector(back, 0.10).addScaledVector(up, 0.10); // iç üst köşe
+ 381:       const I = lat.clone().multiplyScalar(sg * 0.035).addScaledVector(back, 0.10).addScaledVector(up, -0.13); // alt köşe
+ 382:       const P = [toLocal(A), toLocal(M), toLocal(I)];
+ 383:       const edges = [[0, 1], [1, 2], [2, 0]];
+ 384:       edges.forEach(([i, j]) => {
+ 385:         const wm = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.006, 1, 8), boneMat);
+ 386:         wm.renderOrder = 10; skel.add(wm);
+ 387:         wires.push({ fa: () => toWorldFromChest(P[i], new THREE.Vector3()), fb: () => toWorldFromChest(P[j], new THREE.Vector3()), mesh: wm });
+ 388:       });
+ 389:     });
+ 390:   }
+ 391: }
+ 392: function updateSkeleton() {
+ 393:   player.updateMatrixWorld(true);
+ 394:   joints.forEach((j) => { if (j.hidden) return; j.bone.getWorldPosition(va); j.mesh.position.copy(va); });
+ 395:   links.forEach((l) => {
+ 396:     l.a.getWorldPosition(va);
+ 397:     if (l.end.b) l.end.b.getWorldPosition(vb); else vb.copy(l.end.stub).applyMatrix4(l.a.matrixWorld);
+ 398:     dv.subVectors(vb, va); const len = dv.length();
+ 399:     l.mesh.visible = len > 1e-4; if (len <= 1e-4) return;
+ 400:     // oktahedral kemik: başı eklemde, ucu çocuk kemikte (merkez değil, baş noktası konumlanır)
+ 401:     l.mesh.position.copy(va);
+ 402:     l.mesh.quaternion.setFromUnitVectors(UPV, dv.normalize());
+ 403:     const wd = 0.2 * len; l.mesh.scale.set(wd, len, wd);
+ 404:   });
+ 405:   wires.forEach((w) => {
+ 406:     va.copy(w.fa()); vb.copy(w.fb());
+ 407:     dv.subVectors(vb, va); const len = dv.length();
+ 408:     w.mesh.visible = len > 1e-4; if (len <= 1e-4) return;
+ 409:     w.mesh.position.copy(va).addScaledVector(dv, 0.5);
+ 410:     w.mesh.quaternion.setFromUnitVectors(UPV, dv.normalize());
+ 411:     w.mesh.scale.set(1, len, 1);
+ 412:   });
+ 413: }
+ 414: // ---------- Özellikler ve Hareket açılır menüleri ----------
+ 415: document.querySelectorAll('.secBtn').forEach((b) => b.addEventListener('click', () => {
+ 416:   const body = document.getElementById(b.dataset.sec);
+ 417:   body.hidden = !body.hidden;
+ 418:   b.setAttribute('aria-expanded', String(!body.hidden));
+ 419:   b.textContent = b.textContent.replace(/[▾▸]\s*$/, body.hidden ? '▸' : '▾');
+ 420: }));
+ 421: // ---------- hareket arama: yazılan metne uyan hareketleri ve grupları gösterir ----------
+ 422: const moveSearch = document.getElementById('moveSearch');
+ 423: moveSearch.addEventListener('input', () => {
+ 424:   const q = moveSearch.value.trim().toLocaleLowerCase('tr');
+ 425:   document.querySelectorAll('#props section.menuGroup').forEach((sec) => {
+ 426:     const groupHit = sec.querySelector('h3').textContent.toLocaleLowerCase('tr').includes(q);
+ 427:     let any = false;
+ 428:     sec.querySelectorAll('button').forEach((b) => {
+ 429:       const hit = !q || groupHit || b.textContent.toLocaleLowerCase('tr').includes(q);
+ 430:       b.hidden = !hit; if (hit) any = true;
+ 431:     });
+ 432:     sec.hidden = !any;
+ 433:   });
+ 434: });
+ 435: // ---------- dışa aktarma: .glb / .gltf / .obj ----------
+ 436: // Ekranda görünen karakter (model + iskelet) dışa aktarılır. Animasyon klipleri GLB/GLTF'ye eklenir.
+ 437: // FBX: three.js'te resmî FBX çıkarıcı yok; .glb dosyasını bilgisayarda Blender ile .fbx'e çevirmek gerekir.
+ 438: function shownChain(c, root) {
+ 439:   for (let n = c; n; n = n.parent) { if (!n.visible) return false; if (n === root) break; }
+ 440:   return true;
+ 441: }
+ 442: function saveFile(name, data, mime) {
+ 443:   if (window.AndroidSave) {
+ 444:     const bytes = typeof data === 'string' ? new TextEncoder().encode(data) : new Uint8Array(data);
+ 445:     let bin = '';
+ 446:     for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+ 447:     return Promise.resolve(window.AndroidSave.save(name, mime, btoa(bin)));
+ 448:   }
+ 449:   const url = URL.createObjectURL(new Blob([data], { type: mime }));
+ 450:   const a = document.createElement('a'); a.href = url; a.download = name; a.click();
+ 451:   setTimeout(() => URL.revokeObjectURL(url), 1500);
+ 452:   return Promise.resolve('İndirildi: ' + name);
+ 453: }
+ 454: async function exportModel(fmt) {
+ 455:   if (!modelRoot) return '';
+ 456:   const keep = [player, skel];
+ 457:   const changed = [];
+ 458:   const hideIt = (o) => { if (o.visible) { changed.push(o); o.visible = false; } };
+ 459:   scene.children.forEach((c) => { if (!keep.includes(c)) hideIt(c); });          // ışık, zemin vb. dışarıda
+ 460:   modelRoot.traverse((o) => {                                                      // katmanı kapalı parçalar dışarıda
+ 461:     if (o.isMesh && o.material) {
+ 462:       const mats = Array.isArray(o.material) ? o.material : [o.material];
+ 463:       if (!mats.some((m) => m.visible)) hideIt(o);
+ 464:     }
+ 465:   });
+ 466:   try {
+ 467:     if (fmt === 'obj') {
+ 468:       const wrap = { traverse: (cb) => keep.forEach((o) => o.traverse((c) => { if (shownChain(c, o)) cb(c); })) };
+ 469:       return saveFile('character.obj', new OBJExporter().parse(wrap), 'text/plain');
+ 470:     }
+ 471:     const bin = fmt === 'glb';
+ 472:     const clips = Object.values(actions).map((a) => a.getClip());
+ 473:     const out = await new Promise((res, rej) => new GLTFExporter().parse(scene, res, rej,
+ 474:       { binary: bin, onlyVisible: true, animations: clips }));
+ 475:     return saveFile('character.' + fmt, bin ? out : JSON.stringify(out),
+ 476:       bin ? 'model/gltf-binary' : 'model/gltf+json');
+ 477:   } finally {
+ 478:     changed.forEach((o) => { o.visible = true; });
+ 479:   }
+ 480: }
+ 481: const saveBtn = document.getElementById('saveBtn'), saveMenu = document.getElementById('saveMenu');
+ 482: saveBtn.addEventListener('click', () => { saveMenu.hidden = !saveMenu.hidden; });
+ 483: saveMenu.querySelectorAll('button[data-f]').forEach((b) => b.addEventListener('click', async () => {
+ 484:   saveMenu.hidden = true;
+ 485:   const label = saveBtn.textContent;
+ 486:   saveBtn.textContent = 'Kaydediliyor…';
+ 487:   try { await exportModel(b.dataset.f); saveBtn.textContent = 'Kaydedildi ✓'; }
+ 488:   catch (e) { console.error(e); saveBtn.textContent = 'Kaydedilemedi'; }
+ 489:   setTimeout(() => { saveBtn.textContent = label; }, 2500);
+ 490: }));
+ 491: // ---------- el pozu (parmak kemikleri) ----------
+ 492: // Parmak kemiklerinin bind rotasyonu birimdir; eğilme = kemiğin yerel Z ekseni etrafında dönüş.
+ 493: // Sol el −Z, sağ el +Z yönünde bükülür (ayna). Açılar bind pozuna göre (derece):
+ 494: //   f = [Boğum1 (MCP), Boğum2 (PIP), Boğum3 (DIP)]   t = [başparmak yaw (Y), Thumb1 bükme, Thumb2, Thumb3]
+ 495: // Rahat = bind pozu (meshin kendi hafif kıvrımı); eksi değer parmağı düzleştirir.
+ 496: const HAND_POSES = {
+ 497:   relax: null,
+ 498:   fist: { f: [80, 95, 60], t: [-45, 45, 30, 20] },
+ 499:   open: { f: [-10, -50, -35], t: [35, -10, -10, -10] },
+ 500: };
+ 501: let handTargets = new Map();             // kemik adı -> hedef quaternion
+ 502: const fingerBones = [];                  // { bone, name } (uç kemikleri hariç)
+ 503: function collectFingers() {
+ 504:   modelRoot.traverse((o) => { if (o.isBone && FINGER_RE.test(o.name) && /[123]_[LR]$/.test(o.name)) fingerBones.push(o); });
+ 505: }
+ 506: function setHandPose(key) {
+ 507:   const P = HAND_POSES[key], D = Math.PI / 180;
+ 508:   const qz = (a) => new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), a * D);
+ 509:   const qy = (a) => new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), a * D);
+ 510:   handTargets = new Map();
+ 511:   fingerBones.forEach((bn) => {
+ 512:     const m = /^(\w+?)([123])_([LR])$/.exec(bn.name); if (!m) return;
+ 513:     const k = +m[2], sg = m[3] === 'L' ? -1 : 1;
+ 514:     let q = new THREE.Quaternion();                         // birim = bind pozu
+ 515:     if (P) {
+ 516:       if (m[1] === 'Thumb') q = k === 1 ? qy(sg * P.t[0]).multiply(qz(sg * P.t[1])) : qz(sg * P.t[k]);
+ 517:       else q = qz(sg * P.f[k - 1]);
+ 518:     }
+ 519:     handTargets.set(bn, q);
+ 520:   });
+ 521: }
+ 522: // ---------- ayak pozu (ayak parmak kemikleri) ----------
+ 523: // Parmaklar ayağın altında, bind rotasyonu birim. Eğilme = kemiğin yerel X ekseni: + aşağı kıvırır, − yukarı kaldırır.
+ 524: // Her iki ayak aynı işareti kullanır. Açılar derece: [Boğum1 (MCP), Boğum2, Boğum3]. Ayakkabı burnu yalnızca Boğum1'e bağlıdır.
+ 525: const FOOT_POSES = {
+ 526:   relax: null,
+ 527:   up: [-40, -10, -5],                      // parmaklar yukarı (topuk basışı / ayak ucu kalkık)
+ 528:   curl: [35, 60, 40],                      // parmakları kıvır
+ 529: };
+ 530: let footTargets = new Map();
+ 531: const toeBones = [];
+ 532: function collectToes() {
+ 533:   modelRoot.traverse((o) => { if (o.isBone && TOE_RE.test(o.name) && /[123]_[LR]$/.test(o.name)) toeBones.push(o); });
+ 534: }
+ 535: function setFootPose(key) {
+ 536:   const P = FOOT_POSES[key], D = Math.PI / 180;
+ 537:   footTargets = new Map();
+ 538:   toeBones.forEach((bn) => {
+ 539:     const k = +/([123])_[LR]$/.exec(bn.name)[1];
+ 540:     const q = new THREE.Quaternion();                       // birim = bind pozu
+ 541:     if (P) q.setFromAxisAngle(new THREE.Vector3(1, 0, 0), P[k - 1] * D);
+ 542:     footTargets.set(bn, q);
+ 543:   });
+ 544: }
+ 545: // ---------- çene (Jaw): konuşma testi ----------
+ 546: // Jaw kemiği çene ekleminde (TMJ), açılma = yerel X ekseni, + değer çeneyi açar. Açı derece, bind = 0 (kapalı).
+ 547: const JAW_MAX = 25;
+ 548: let jawBone = null, jawMode = 'closed', jawTarget = 0, jawAngle = 0, talkT = 0;
+ 549: function collectJaw() { jawBone = modelRoot.getObjectByName('Jaw'); }
+ 550: function setJaw(mode, deg) {
+ 551:   jawMode = mode;
+ 552:   if (mode === 'closed') jawTarget = 0;
+ 553:   else if (mode === 'open') jawTarget = 20;
+ 554:   else if (mode === 'manual') jawTarget = deg;
+ 555: }
+ 556: function updateJaw(dt) {
+ 557:   if (!jawBone) return;
+ 558:   if (jawMode === 'talk') {                       // heceler: ~2.5 Hz, her hecenin açıklığı yavaşça değişir
+ 559:     talkT += dt;
+
+===== SATIR 1321-1879 =====
+1321:   const pole = new THREE.Vector3(...f.pole).normalize();
+1322:   const perp = pole.clone().addScaledVector(u, -pole.dot(u));
+1323:   if (perp.lengthSq() < 1e-6) perp.set(0, 0, 1);
+1324:   perp.normalize();
+1325:   const K = H.clone().addScaledVector(u, along).addScaledVector(perp, hh);
+1326:   const t = K.clone().sub(H).normalize(), s = A2.clone().sub(K).normalize();
+1327:   const bend = Math.acos(clamp(t.dot(s), -1, 1));
+1328:   const Yl = t.clone().negate();
+1329:   const Zl = perp.clone().addScaledVector(t, -perp.dot(t)).normalize();
+1330:   const Xl = new THREE.Vector3().crossVectors(Yl, Zl).normalize();
+1331:   Zl.crossVectors(Xl, Yl);
+1332:   const thighW = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(Xl, Yl, Zl));
+1333:   const kneeQ = qE(bend / D2R, 0, 0);
+1334:   const shinW = thighW.clone().multiply(kneeQ);
+1335:   const footW = qE(0, f.yaw, 0).multiply(qE(f.pitch, 0, 0));
+1336:   out.q['UpperLeg' + sfx] = hipQ.clone().invert().multiply(thighW);
+1337:   out.q['LowerLeg' + sfx] = kneeQ;
+1338:   out.q['Foot' + sfx] = shinW.clone().invert().multiply(footW);
+1339: }
+1340: function solvePose(n) {
+1341:   const out = { hip: new THREE.Vector3(...n.hip), q: {} };
+1342:   const hipQ = qE(...n.hipR); out.q.Hips = hipQ;
+1343:   BONE_LIST.forEach((k) => { out.q[k] = qE(...n.b[k]); });
+1344:   solveLeg(1, n, hipQ, out.hip, out); solveLeg(-1, n, hipQ, out.hip, out);
+1345:   return out;
+1346: }
+1347: const TRACK_BONES = ['Hips', ...BONE_LIST, 'UpperLeg_L', 'LowerLeg_L', 'Foot_L', 'UpperLeg_R', 'LowerLeg_R', 'Foot_R'];
+1348: function clipFromSamples(name, dur, S) {
+1349:   const times = S.map((_, i) => dur * i / (S.length - 1));
+1350:   const tracks = TRACK_BONES.map((b) => {
+1351:     const vals = []; let prev = null;
+1352:     S.forEach((s) => {                                      // komşu kareler arasında en kısa yol (q / -q)
+1353:       const q = s.q[b].clone(); if (prev && q.dot(prev) < 0) { q.x = -q.x; q.y = -q.y; q.z = -q.z; q.w = -q.w; }
+1354:       vals.push(q.x, q.y, q.z, q.w); prev = q;
+1355:     });
+1356:     return new THREE.QuaternionKeyframeTrack(b + '.quaternion', times, vals);
+1357:   });
+1358:   tracks.push(new THREE.VectorKeyframeTrack('Hips.position', times, S.flatMap((s) => s.hip.toArray())));
+1359:   return new THREE.AnimationClip(name, dur, tracks);
+1360: }
+1361: function lookup(arr, dur) {                                  // örnek dizisinden t anındaki değer
+1362:   return (t) => {
+1363:     const x = clamp(t / dur, 0, 1) * (arr.length - 1), i = Math.min(arr.length - 2, Math.floor(x)), u = x - i;
+1364:     const a = arr[i], b = arr[i + 1];
+1365:     return Array.isArray(a) ? a.map((v, k) => v + (b[k] - v) * u) : a + (b - a) * u;
+1366:   };
+1367: }
+1368: function register(name, clip, trav, yaw) {
+1369:   actions[name] = mixer.clipAction(clip);
+1370:   if (trav) TRAVEL[name] = trav;
+1371:   if (yaw) YAW[name] = yaw;
+1372: }
+1373: 
+1374: // ---- anahtar kareli klip. Ayaklar varsayılan olarak DÜNYA uzayında verilir (D = gövdenin dünyadaki ilerlemesi,
+1375: // yaw = gövde dönüşü); motor ayakları karakter uzayına çevirir, böylece ayaklar yerde kalır ve zemin doğru hızla kayar.
+1376: // opt.world=false: ayaklar doğrudan karakter uzayında (döngüler için); opt.travel=[ileri, sağa] sabit hız.
+1377: function keyClip(name, dur, keys, opt = {}) {
+1378:   const world = opt.world !== false, smp = makeSampler(keys, !!opt.loop, !!opt.lin);
+1379:   const N = Math.max(2, Math.round(dur * FPS)), S = [], dz = [], dx = [], yw = [];
+1380:   for (let i = 0; i <= N; i++) {
+1381:     const t = dur * i / N, n = smp(t);
+1382:     if (world) {
+1383:       const c = Math.cos(n.yaw * D2R), s = Math.sin(n.yaw * D2R);
+1384:       [n.L, n.R].forEach((f) => {
+1385:         const rx = f.p[0] - n.D[0], rz = f.p[2] - n.D[1];
+1386:         f.p = [rx * c - rz * s, f.p[1], rx * s + rz * c]; f.yaw -= n.yaw;
+1387:         f.pole = [f.pole[0] * c - f.pole[2] * s, f.pole[1], f.pole[0] * s + f.pole[2] * c];
+1388:       });
+1389:     }
+1390:     S.push(solvePose(n)); dx.push(n.D[0]); dz.push(n.D[1]); yw.push(n.yaw);
+1391:   }
+1392:   const clip = clipFromSamples(name, dur, S);
+1393:   let trav = null;
+1394:   if (opt.travel) trav = () => opt.travel;
+1395:   else if (world && (dz.some((v) => Math.abs(v) > 1e-6) || dx.some((v) => Math.abs(v) > 1e-6))) {
+1396:     const fz = lookup(dz, dur), fx = lookup(dx, dur);
+1397:     trav = (t) => { const e = 0.04, a = clamp(t - e, 0, dur), b = clamp(t + e, 0, dur); const w = (b - a) || 1; return [(fz(b) - fz(a)) / w, -(fx(b) - fx(a)) / w]; };
+1398:   }
+1399:   const fyaw = yw.some((v) => Math.abs(v) > 1e-6) ? lookup(yw, dur) : null;
+1400:   register(name, clip, trav, fyaw);
+1401:   if (opt.obst) OBST[name] = opt.obst;
+1402:   return clip;
+1403: }
+1404: 
+1405: // ---- yürüyüş/koşu üretici: ayak yörüngesi + IK. Zemin kayması yok: duruş fazında ayak, v hızıyla geri gider. ----
+1406: const GAIT_DEF = { T: 1, v: 1.3, s: 0.6, lift: 0.08, flex: 0.99, rocker: 0.18, bob: 0.012, lean: 2, armA: 25, armF: -4, armBend: 20, armBend2: 22,
+1407:   armOut: 3, twist: 5, width: 0.1, toe: [8, 22], anklePlus: 0, pitch: 0, roll: 0, sway: 0, cz: 0, ang: 0, toeOut: 0, scan: 0,
+1408:   fwdArc: 0, zSwing: 0, zAlt: false, tiltZ: 0, headX: 0, spineY: 0, pend: false };
+1409: function gaitPose(g, ph, t) {
+1410:   const mz = Math.cos(g.ang * D2R), mx = Math.sin(g.ang * D2R), f0 = ph - Math.floor(ph);
+1411:   const legs = {}, stance = [];
+1412:   let hr = 0;
+1413:   [[1, 'L'], [-1, 'R']].forEach(([sd, k]) => {
+1414:     const raw = ph + (sd > 0 ? 0 : 0.5), cyc = Math.floor(raw), phi = raw - cyc;
+1415:     const s = (sd > 0 ? g.sL : g.sR) ?? g.s, step = g.v > 0 ? Math.max(0.05, g.v * s * g.T - g.rocker) * Math.min(1, g.v / 0.3) : 0;
+1416:     const w = (sd > 0 ? g.wL : g.wR) ?? g.width, cx = sd * w, cz = (sd > 0 ? g.czL : g.czR) ?? g.cz;
+1417:     let rho, lift = 0, pitch = g.pitch, extra = 0;
+1418:     const lf = g.lift * ((g.liftAlt && (cyc & 1)) ? g.liftAlt : 1);
+1419:     if (phi < s) {                                          // duruş: ayak yerde, geriye doğru gider
+1420:       const u = phi / s; rho = step * (0.5 - u);
+1421:       pitch += -g.toe[0] * Math.pow(1 - u, 2) + g.toe[1] * ss(0.72, 1, u);
+1422:     } else {                                                // salınım: ayak havada öne alınır
+1423:       const u = (phi - s) / (1 - s), e = u - Math.sin(2 * Math.PI * u) / (2 * Math.PI);
+1424:       rho = step * (-0.5 + e); lift = lf * Math.sin(Math.PI * u);
+1425:       pitch += g.toe[1] * (1 - ss(0, 0.45, u)) - g.toe[0] * ss(0.65, 1, u);
+1426:       extra = Math.sin(Math.PI * u);
+1427:     }
+1428:     const zs = (g.zSwing || 0) * (g.zAlt && (cyc & 1) && sd > 0 ? -1 : 1) * (sd > 0 ? 1 : (g.zSwingR ?? 1));
+1429:     const x = cx + mx * rho, z = cz + mz * rho + (g.fwdArc + zs) * extra;
+1430:     legs[k] = { p: [x, ANK + g.anklePlus + lift, z], pitch, yaw: sd * g.toeOut };
+1431:     if (phi < s) stance.push([x - sd * HJX, z]);          // duruştaki bacak: kalçaya göre yatay uzaklık
+1432:     [-0.5, 0.5].forEach((e) => { hr = Math.max(hr, Math.hypot(cz + mz * step * e, cx + mx * step * e - sd * HJX)); });
+1433:   });
+1434:   let H0 = g.H ?? (HJY + ANK + g.anklePlus + g.flex * Math.sqrt(Math.max(0.04, REACH * REACH - hr * hr)));
+1435:   const c1 = Math.cos(2 * Math.PI * f0);
+1436:   const sL = g.sL ?? g.s;
+1437:   let H = H0 + g.bob * Math.cos(4 * Math.PI * (f0 - sL / 2));
+1438:   if (g.pend && g.H == null && stance.length) {           // ters sarkaç: kalça, duruştaki bacak (en fazla flex*REACH uzunlukta) dize yakın kalacak kadar yükselir
+1439:     const Lm = REACH * g.flex, K = 60;                    // flex: bacağın en çok uzama oranı (0.99 ≈ 16° diz bükülmesi)
+1440:     let sum = 0;
+1441:     stance.forEach(([dx, dz]) => { sum += Math.exp(-K * Math.sqrt(Math.max(0.04, Lm * Lm - dx * dx - dz * dz))); });
+1442:     const Hp = HJY + ANK + g.anklePlus - Math.log(sum) / K + g.bob; // yumuşak minimum: iki ayak yerdeyken kısıtı en kısa bacak belirler
+1443:     const pw = g.pend === true ? 1 : +g.pend; H = H * (1 - pw) + Hp * pw;   // pend sayı olabilir (geçişlerde 0..1 karışım)
+1444:   }
+1445:   const supp = Math.cos(2 * Math.PI * (f0 - sL / 2));      // + : sol ayak üstünde, − : sağ ayak üstünde
+1446:   const armL = 0.5 - 0.5 * c1, armR = 0.5 + 0.5 * c1;
+1447:   const scan = g.scan ? g.scan * Math.sin(2 * Math.PI * t / (g.scanT || 3)) : 0;
+1448:   const b = {
+1449:     Spine: [g.lean, g.spineY * c1, g.tiltZ - g.roll * 1.2 * supp],
+1450:     Chest: [g.lean * 0.4, g.twist * c1, 0],
+1451:     Head: [g.headX - g.lean * 0.9, -g.twist * 0.6 * c1 + scan, 0],
+1452:     UpperArm_L: [g.armF + g.armA * c1, 0, g.armOut], UpperArm_R: [g.armF - g.armA * c1, 0, -g.armOut],
+1453:     LowerArm_L: [-(g.armBend + g.armBend2 * armL), 0, 0], LowerArm_R: [-(g.armBend + g.armBend2 * armR), 0, 0],
+1454:   };
+1455:   if (g.arms) Object.assign(b, g.arms(f0, t, b));
+1456:   return { hip: [g.sway * supp, H, 0], hipR: [0, -g.twist * 0.5 * c1, g.roll * supp], b, L: legs.L, R: legs.R };
+1457: }
+1458: function gaitClip(name, spec, dur, opt = {}) {
+1459:   const N = Math.round(dur * FPS), S = [], trav = [], yw = [];
+1460:   let ph = opt.ph0 || 0;
+1461:   for (let i = 0; i <= N; i++) {
+1462:     const t = dur * i / N;
+1463:     const g = Object.assign({}, GAIT_DEF, typeof spec === 'function' ? spec(t / dur, t) : spec);
+1464:     S.push(solvePose(normPose(gaitPose(g, ph, t))));
+1465:     trav.push([g.v * Math.cos(g.ang * D2R), -g.v * Math.sin(g.ang * D2R)]);
+1466:     yw.push(opt.yaw ? opt.yaw(t) : 0);
+1467:     ph += (dur / N) / g.T;
+1468:   }
+1469:   const clip = clipFromSamples(name, dur, S);
+1470:   const g0 = Object.assign({}, GAIT_DEF, typeof spec === 'function' ? spec(0, 0) : spec);
+1471:   const moves = trav.some((v) => Math.abs(v[0]) > 1e-6 || Math.abs(v[1]) > 1e-6);
+1472:   register(name, clip, moves ? (trav.length > 1 && typeof spec === 'function' ? lookup(trav, dur) : () => trav[0]) : null, opt.yaw ? lookup(yw, dur) : null);
+1473:   return clip;
+1474: }
+1475: 
+1476: function buildMoves() {
+1477: // ---------------- 1) YÜRÜYÜŞ, KOŞU VE YER DEĞİŞTİRME (döngüler) ----------------
+1478:   const RUNARMS = { rocker: 0.1, armF: -10, armBend: 85, armBend2: 10, armOut: 4 };
+1479:   // Walk ve Run ana döngüler (eski Walk/Run klibi artık bunlarla değişiyor). pend:true → ters sarkaç kalça yüksekliği: duruş bacağı dize yakın, dizler az bükülü
+1480:   gaitClip('Walk', { pend: true, T: 1.0, v: 1.3, s: 0.6, lift: 0.07, flex: 0.992, bob: 0, lean: 2, armA: 25, armF: -4, armBend: 20, armBend2: 22, twist: 5, toe: [8, 22] }, 2);
+1481:   gaitClip('Run', { ...RUNARMS, T: 0.58, v: 4.4, s: 0.33, lift: 0.18, flex: 0.94, bob: -0.035, lean: 13, armA: 45, armBend: 92, twist: 10, toe: [4, 36] }, 1.16);
+1482:   gaitClip('SlowWalk', { pend: true, rocker: 0.12, T: 1.4, v: 0.7, s: 0.66, lift: 0.05, flex: 0.985, bob: 0, lean: 3, armA: 8, armF: -12, armBend: 25, armBend2: 10, armOut: 10, twist: 3, scan: 14, scanT: 4.2, toe: [4, 14] }, 2.8);
+1483:   gaitClip('FastWalk', { pend: true, rocker: 0.2, T: 0.78, v: 1.85, s: 0.55, lift: 0.09, flex: 0.994, bob: 0, lean: 6, armA: 38, armF: -6, armBend: 55, armBend2: 25, twist: 9, toe: [10, 30] }, 1.56);
+1484:   gaitClip('LightRun', { ...RUNARMS, T: 0.74, v: 2.6, s: 0.42, lift: 0.12, flex: 0.93, bob: -0.02, lean: 7, armA: 28, twist: 7, toe: [6, 30] }, 1.48);
+1485:   gaitClip('Jog', { ...RUNARMS, T: 0.66, v: 3.3, s: 0.38, lift: 0.14, flex: 0.92, bob: -0.03, lean: 9, armA: 32, armBend: 95, twist: 8, toe: [6, 34] }, 1.32);
+1486:   gaitClip('Sprint', { ...RUNARMS, T: 0.5, v: 6.2, s: 0.28, lift: 0.26, flex: 0.95, bob: -0.04, lean: 20, armA: 58, armBend: 90, armBend2: 15, twist: 12, toe: [0, 40], headX: 8 }, 1);
+1487:   gaitClip('BackRun', { ...RUNARMS, T: 0.7, v: 2.4, s: 0.4, lift: 0.12, flex: 0.93, bob: -0.02, lean: -5, armA: 26, twist: 6, ang: 180, toe: [30, 8] }, 1.4);
+1488:   gaitClip('WalkBack', { pend: true, rocker: 0.12, T: 1.1, v: 0.8, s: 0.62, lift: 0.05, flex: 0.985, bob: 0, lean: -2, armA: 14, armF: -6, armBend: 22, armBend2: 10, ang: 180, toe: [18, 6], scan: 10, scanT: 4.4 }, 2.2);
+1489:   gaitClip('March', { T: 1.0, v: 0, s: 0.5, lift: 0.34, flex: 0.98, bob: 0.01, lean: -1, armA: 40, armF: -12, armBend: 90, armBend2: 6, twist: 6, fwdArc: 0.22, toe: [0, 30] }, 2);
+1490:   gaitClip('TipWalk', { rocker: 0.06, T: 1.0, v: 0.95, s: 0.6, lift: 0.07, flex: 0.97, bob: 0.01, lean: -1, armA: 8, armF: -4, armBend: 30, armBend2: 6, armOut: 38, anklePlus: 0.115, pitch: 56, toe: [0, 6], headX: 0 }, 2);
+1491:   gaitClip('HeelWalk', { rocker: 0.06, T: 1.1, v: 1.0, s: 0.62, lift: 0.045, flex: 0.97, bob: 0.006, lean: -3, armA: 10, armF: -4, armBend: 12, armBend2: 4, anklePlus: 0.02, pitch: -34, toe: [0, 0] }, 2.2);
+1492:   gaitClip('LimpWalk', { T: 1.5, v: 0.85, s: 0.62, sL: 0.5, sR: 0.68, lift: 0.05, flex: 0.94, bob: 0.02, lean: 5, armA: 10, armF: -4, armBend: 28, armBend2: 12, twist: 3, roll: 6, sway: 0.03, tiltZ: -7, headX: 6, toe: [4, 10],
+1493:     arms: () => ({ UpperArm_L: [-22, 0, -10], LowerArm_L: [-35, 0, 0] }) }, 3);
+1494:   gaitClip('Waddle', { T: 1.1, v: 0.9, s: 0.7, lift: 0.045, flex: 0.9, bob: 0.004, lean: 1, armA: 6, armF: -4, armBend: 24, armBend2: 6, armOut: 20, twist: 3, width: 0.16, roll: 10, sway: 0.065, toeOut: 20, toe: [2, 8] }, 2.2);
+1495:   gaitClip('CrossWalk', { T: 1.0, v: 1.15, s: 0.6, lift: 0.09, flex: 0.97, bob: 0.01, lean: 1, armA: 10, armF: -4, armBend: 30, armBend2: 6, armOut: 3, width: -0.05, twist: 11, roll: 3, sway: 0.02, toe: [8, 20], ang: -22 }, 2);
+1496:   gaitClip('BounceWalk', { rocker: 0, T: 0.85, v: 1.5, s: 0.52, lift: 0.11, flex: 0.95, bob: 0.05, lean: 3, armA: 30, armF: -8, armBend: 45, armBend2: 22, twist: 7, pitch: 6, toe: [0, 36] }, 1.7);
+1497:   // yanlara
+1498:   gaitClip('SideR', { rocker: 0, T: 0.8, v: 0.75, s: 0.62, lift: 0.07, flex: 0.96, bob: 0.008, lean: 1, armA: 0, armF: -6, armBend: 30, armBend2: 0, armOut: 16, twist: 3, ang: -90, width: 0.23, toe: [0, 0], roll: 2 }, 1.6);
+1499:   gaitClip('SideL', { rocker: 0, T: 0.8, v: 0.75, s: 0.62, lift: 0.07, flex: 0.96, bob: 0.008, lean: 1, armA: 0, armF: -6, armBend: 30, armBend2: 0, armOut: 16, twist: 3, ang: 90, width: 0.23, toe: [0, 0], roll: 2 }, 1.6);
+1500:   gaitClip('SideRun', { rocker: 0, T: 0.56, v: 2.1, s: 0.4, lift: 0.1, flex: 0.93, bob: -0.02, lean: 3, armA: 0, armF: -10, armBend: 80, armBend2: 0, armOut: 22, twist: 4, ang: -90, width: 0.26, toe: [0, 0] }, 1.12);
+1501:   gaitClip('CrossStep', { rocker: 0, T: 0.9, v: 0.7, s: 0.6, lift: 0.1, flex: 0.95, bob: 0.01, lean: 1, armA: 0, armF: -6, armBend: 35, armBend2: 0, armOut: 20, twist: 6, ang: -90, width: 0.03, zSwing: 0.12, toe: [0, 0] }, 1.8);
+1502:   gaitClip('MixStep', { rocker: 0, T: 0.75, v: 0.9, s: 0.55, lift: 0.1, flex: 0.95, bob: 0.01, lean: 2, armA: 0, armF: -6, armBend: 40, armBend2: 0, armOut: 26, twist: 8, ang: -90, wR: 0.25, wL: -0.02, zSwing: 0.13, zAlt: true, zSwingR: 0, toe: [0, 0] }, 1.5);
+1503:   // zemin / seviye
+1504:   gaitClip('CrouchWalk', { T: 1.15, v: 0.9, s: 0.68, lift: 0.05, flex: 0.62, bob: 0.006, lean: 28, armA: 6, armF: -30, armBend: 70, armBend2: 6, armOut: 6, twist: 3, headX: 22, toe: [4, 14] }, 2.3);
+1505:   gaitClip('HalfCrouchWalk', { T: 1.05, v: 1.15, s: 0.64, lift: 0.06, flex: 0.8, bob: 0.008, lean: 13, armA: 14, armF: -16, armBend: 45, armBend2: 10, twist: 4, headX: 10, toe: [6, 16] }, 2.1);
+1506:   gaitClip('Sneak', { T: 1.3, v: 0.7, s: 0.66, lift: 0.05, flex: 0.82, bob: 0.004, lean: 40, armA: 4, armF: -10, armBend: 80, armBend2: 4, armOut: 2, twist: 2, headX: 36, width: 0.07, toe: [2, 10] }, 2.6);
+1507:   gaitClip('StairUp', { T: 1.1, v: 1.2, s: 0.58, lift: 0.22, flex: 0.9, bob: 0.02, lean: 9, armA: 16, armF: -6, armBend: 30, armBend2: 14, twist: 4, toe: [0, 20], fwdArc: 0.14 }, 2.2);
+1508:   gaitClip('StairDown', { T: 1.1, v: 1.2, s: 0.6, lift: 0.12, flex: 0.84, bob: -0.012, lean: -4, armA: 8, armF: -4, armBend: 22, armBend2: 6, armOut: 14, twist: 3, toe: [14, 0] }, 2.2);
+1509:   gaitClip('SlopeUp', { T: 1.05, v: 1.15, s: 0.62, lift: 0.07, flex: 0.93, bob: 0.01, lean: 13, armA: 18, armF: -6, armBend: 35, armBend2: 14, twist: 5, headX: 6, toe: [2, 24] }, 2.1);
+1510:   gaitClip('SlopeDown', { T: 1.0, v: 1.35, s: 0.6, lift: 0.07, flex: 0.86, bob: -0.01, lean: -9, armA: 14, armF: -4, armBend: 20, armBend2: 10, armOut: 10, twist: 4, toe: [14, 2] }, 2);
+1511:   gaitClip('Rough', { T: 1.2, v: 0.95, s: 0.62, lift: 0.1, liftAlt: 1.6, flex: 0.9, bob: 0.012, lean: 6, armA: 10, armF: -6, armBend: 30, armBend2: 8, armOut: 26, twist: 5, width: 0.13, roll: 5, sway: 0.04, tiltZ: 2, headX: 12, scan: 10, scanT: 2.4, toe: [6, 12], toeOut: 8 }, 2.4);
+1512:   gaitClip('KneelWalk', { rocker: 0, T: 1.3, v: 0.6, s: 0.62, lift: 0.04, H: 0.5, bob: 0, lean: 4, armA: 14, armF: -8, armBend: 30, armBend2: 10, twist: 6, cz: -0.43, anklePlus: -0.03, pitch: 72, toe: [0, 0], width: 0.1 }, 2.6);
+1513:   // havada / sekerek
+1514:   gaitClip('Hop', { rocker: 0, T: 0.6, v: 1.1, s: 0.4, lift: 0.22, flex: 0.92, bob: -0.07, lean: 6, armA: 20, armF: -10, armBend: 60, armBend2: 10, twist: 2, toe: [0, 34], fwdArc: 0.08,
+1515:     arms: (f0) => ({ UpperArm_L: [-35 - 25 * Math.sin(2 * Math.PI * f0), 0, 8], UpperArm_R: [-35 - 25 * Math.sin(2 * Math.PI * f0), 0, -8] }) }, 1.2);
+1516: 
+1517:   buildTurns();
+1518:   buildTransitions();
+1519: 
+1520:   // ---- 4) SIÇRAMA VE ATLAMALAR: hazırlık, havalanma, uçuş ve kontrollü iniş ----
+1521:   function buildJumps() {
+1522:     const armsUp = { UpperArm_L: [-105, 0, -10], UpperArm_R: [-105, 0, 10], LowerArm_L: [-12, 0, 0], LowerArm_R: [-12, 0, 0] };
+1523:     const armsLand = { UpperArm_L: [-28, 0, -24], UpperArm_R: [-28, 0, 24], LowerArm_L: [-48, 0, 0], LowerArm_R: [-48, 0, 0] };
+1524:     // D = karakterin ileri yöndeki dünya hareketi; ayaklar IK ile takip edilir.
+1525:     keyClip('Jump', 1.12, [
+1526:       SK(0, 0.955, [0], [0], {}, 2, 0),
+1527:       SK(0.16, 0.875, [0, 0, 8], [0, 0, 8], A(-18, 62, 0, 8), 8, 0),
+1528:       SK(0.32, 1.105, [0.02, 0.12, -8], [0.02, 0.12, -8], armsUp, -5, 0),
+1529:       SK(0.52, 1.16, [0.02, 0.18, -12], [0.02, 0.18, -12], armsUp, -2, 0),
+1530:       SK(0.72, 1.08, [0.01, 0.12, 4], [0.01, 0.12, 4], armsLand, 8, 0),
+1531:       SK(0.86, 0.865, [0, 0, 12], [0, 0, 12], armsLand, 12, 0),
+1532:       SK(1.12, 0.955, [0], [0], {}, 2, 0)
+1533:     ]);
+1534:     keyClip('OneLegHop', 1.05, [
+1535:       SK(0, 0.955, [0], [0], {}, 2, 0),
+1536:       SK(0.14, 0.89, [0, 0, 10], [0], A(-22, 70, 0, 18), 7, 0),
+1537:       SK(0.30, 1.12, [0.02, 0.18, -12], [0], { ...armsUp, UpperArm_L: [-85, 0, -28], UpperArm_R: [-85, 0, 28] }, -7, 0),
+1538:       SK(0.52, 1.15, [0.02, 0.2, -12], [0], { ...armsUp, UpperArm_L: [-85, 0, -28], UpperArm_R: [-85, 0, 28] }, -6, 0),
+1539:       SK(0.70, 1.04, [0.01, 0.1, 8], [0], armsLand, 8, 0),
+1540:       SK(0.84, 0.89, [0, 0, 8], [0], armsLand, 10, 0),
+1541:       SK(1.05, 0.955, [0], [0], {}, 2, 0)
+1542:     ]);
+1543:     keyClip('FwdJump', 1.35, [
+1544:       SK(0, 0.955, [0], [0], {}, 2, 0),
+1545:       SK(0.16, 0.875, [0, 0, 10], [0, 0, 10], A(-24, 68, 0, 12), 12, 0),
+1546:       SK(0.34, 1.10, [0.04, 0.15, -12], [0.04, 0.15, -12], armsUp, -16, 0.08),
+1547:       SK(0.62, 1.16, [0.08, 0.2, -14], [0.08, 0.2, -14], armsUp, -18, 0.34),
+1548:       SK(0.88, 1.08, [0.06, 0.12, -4], [0.06, 0.12, -4], armsLand, -8, 0.57),
+1549:       SK(1.04, 0.87, [0, 0, 12], [0, 0, 12], armsLand, 10, 0.66),
+1550:       SK(1.35, 0.955, [0], [0], {}, 2, 0.68)
+1551:     ]);
+1552:     keyClip('LongJump', 1.85, [
+1553:       SK(0, 0.955, [0], [0], {}, 2, 0),
+1554:       SK(0.22, 0.855, [0, 0, 14], [0, 0, 14], A(-32, 78, 0, 16), 16, 0),
+1555:       SK(0.46, 1.12, [0.06, 0.2, -16], [0.06, 0.2, -16], armsUp, -20, 0.14),
+1556:       SK(0.82, 1.18, [0.12, 0.22, -18], [0.12, 0.22, -18], armsUp, -22, 0.48),
+1557:       SK(1.12, 1.15, [0.12, 0.2, -12], [0.12, 0.2, -12], armsUp, -16, 0.82),
+1558:       SK(1.42, 1.04, [0.08, 0.12, 0], [0.08, 0.12, 0], armsLand, -4, 1.02),
+1559:       SK(1.58, 0.855, [0, 0, 14], [0, 0, 14], armsLand, 12, 1.08),
+1560:       SK(1.85, 0.955, [0], [0], {}, 2, 1.1)
+1561:     ]);
+1562:     keyClip('Hurdle', 1.45, [
+1563:       SK(0, 0.955, [0], [0], {}, 2, 0),
+1564:       SK(0.16, 0.91, [0, 0, 6], [0, 0, 0], A(-28, 55, 0, 16), 10, 0.02),
+1565:       SK(0.38, 1.12, [0.05, 0.22, -8], [0.03, 0.08, -2], armsUp, -12, 0.14),
+1566:       SK(0.62, 1.16, [0.08, 0.24, -10], [0.08, 0.16, -6], armsUp, -14, 0.34),
+1567:       SK(0.86, 1.08, [0.06, 0.14, 0], [0.08, 0.12, 0], armsLand, -5, 0.55),
+1568:       SK(1.04, 0.88, [0, 0, 12], [0, 0, 12], armsLand, 10, 0.62),
+1569:       SK(1.45, 0.955, [0], [0], {}, 2, 0.64)
+1570:     ], { obst: { z0: 0.42, w: 0.7, h: 0.45, d: 0.18 } });
+1571:     keyClip('LandJump', 1.12, [
+1572:       SK(0, 1.10, [0.02, 0.12, -8], [0.02, 0.12, -8], armsUp, -4, 0),
+1573:       SK(0.18, 1.08, [0.02, 0.1, -4], [0.02, 0.1, -4], armsUp, -2, 0),
+1574:       SK(0.34, 0.86, [0, 0, 14], [0, 0, 14], armsLand, 16, 0),
+1575:       SK(0.52, 0.82, [0, 0, 16], [0, 0, 16], armsLand, 18, 0),
+1576:       SK(0.72, 0.91, [0], [0], A(-18, 32, 0, 12), 7, 0),
+1577:       SK(1.12, 0.955, [0], [0], {}, 2, 0)
+1578:     ]);
+1579:   }
+1580:   buildJumps();
+1581: }
+1582: 
+1583: // ---------------- 2) DÖNÜŞLER: her biri kendi klibi, gövde açısı YAW ile klip zamanına bağlı ----------------
+1584: // Adım dönüşü: ayaklar dünya uzayında yere basar (IK), gövde adım adım döner. total>0 = sola.
+1585: function turnSteps(name, total, n, d, o = {}) {
+1586:   const dir = Math.sign(total), pre = o.pre || 0.1, post = 0.15, hk = o.headK ?? 0.4, out = o.out || 0;
+1587:   const W = (x, z, a) => { const c = Math.cos(a * D2R), s = Math.sin(a * D2R); return [x * c + z * s, -x * s + z * c]; };
+1588:   const pos = { L: [0.1, 0], R: [-0.1, 0] }, fy = { L: 0, R: 0 };
+1589:   const ft = (k, up, yw) => { const sd = k === 'L' ? 1 : -1, pw = W(sd * 0.12, 1, yw);
+1590:     return { p: [pos[k][0], ANK + (up[k] || 0), pos[k][1]], pitch: up[k] ? 14 : 0, yaw: fy[k], pole: [pw[0], 0, pw[1]] }; };
+1591:   const key = (t, yw, up, hd, hip) => [t, { hip: [0, hip, 0], yaw: yw, b: { Spine: [3, 0, 0], Chest: [2, hd * 0.5, 0], Head: [-3, hd, 0], ...A(-6, 22, 0, out) }, L: ft('L', up, yw), R: ft('R', up, yw) }];
+1592:   const keys = [key(0, 0, {}, 0, 0.955)];
+1593:   let t = pre;
+1594:   keys.push(key(t, 0, {}, dir * (o.preHead || 0), 0.955));
+1595:   if (o.preHead) { t += 0.25; keys.push(key(t, 0, {}, dir * o.preHead, 0.955)); }
+1596:   for (let i = 0; i < n; i++) {
+1597:     const p0 = total * i / n, p1 = total * (i + 1) / n, k = ((i % 2 === 0) === (dir > 0)) ? 'L' : 'R', sd = k === 'L' ? 1 : -1;
+1598:     const old = pos[k].slice(), tg = W(sd * 0.1, 0.02, p1), pm = (p0 + p1) / 2;
+1599:     pos[k] = [(old[0] + tg[0]) / 2, (old[1] + tg[1]) / 2];
+1600:     keys.push(key(t + d / 2, pm, { [k]: 0.1 }, clamp(hk * (p1 - pm), -70, 70), 0.945));
+1601:     pos[k] = tg; fy[k] = p1;
+1602:     keys.push(key(t + d, p1, {}, 0, 0.955));
+1603:     t += d;
+1604:   }
+1605:   t += post; keys.push(key(t, total, {}, 0, 0.955));
+1606:   keyClip(name, t, keys);
+1607: }
+1608: 
+1609: function buildTurns() {
+1610:   turnSteps('Turn90L', 90, 2, 0.42, { headK: 0.5 });
+1611:   turnSteps('Turn90R', -90, 2, 0.42, { headK: 0.5 });
+1612:   turnSteps('Turn180', 180, 4, 0.38, { headK: 0.4 });
+1613:   turnSteps('Turn360', 360, 8, 0.34, { headK: 0.3, out: 18 });
+1614:   turnSteps('StandTurn', 120, 3, 0.45, { headK: 0.5, pre: 0.1, preHead: 55 });
+1615:   // Pivot: tek ayak (sağ) yerde, çömelmiş, hızlı keskin dönüş
+1616:   {
+1617:     const W = (x, z, a) => { const c = Math.cos(a * D2R), s = Math.sin(a * D2R); return [x * c + z * s, -x * s + z * c]; };
+1618:     const pk = (t, yw, hip, up, lx, lz, hd) => {
+1619:       const rp = W(0.0, 0, 0), lp = W(lx, lz, yw), pl = W(0.12, 1, yw), pr = W(-0.12, 1, yw);
+1620:       return [t, { hip: [0, hip, 0], yaw: yw, b: { Spine: [20, 0, 0], Chest: [8, hd * 0.5, 0], Head: [-22, hd, 0], ...A(-30, 60, 0, 14) },
+1621:         R: { p: [-0.1, ANK, 0], pitch: 0, yaw: yw, pole: [pr[0], 0, pr[1]] },
+1622:         L: { p: [lp[0], ANK + up, lp[1]], pitch: up ? 10 : 0, yaw: yw, pole: [pl[0], 0, pl[1]] } }];
+1623:     };
+1624:     keyClip('Pivot', 0.62, [
+1625:       pk(0, 0, 0.96, 0, 0.1, 0, 0), pk(0.12, 0, 0.84, 0, 0.1, 0, 25), pk(0.2, 5, 0.82, 0.04, 0.26, -0.1, 40),
+1626:       pk(0.42, 90, 0.82, 0.04, 0.26, -0.1, 0), pk(0.62, 90, 0.95, 0, 0.1, 0.02, 0)]);
+1627:   }
+1628:   // Yürürken yönelme ve koşarken yön değiştirme: yürüyüş/koşu + gövde eğimi, bitince Walk/Run'a devam (CONT)
+1629:   const gt = (nm, dv, deg, base, dur) => gaitClip(nm, (u) => {
+1630:     const bump = Math.sin(Math.PI * ss(0.1, 0.9, u)), lead = ss(0, 0.35, u) - ss(0.55, 0.9, u);
+1631:     return { ...base, tiltZ: -dv * 3 * bump, arms: (f0, t, b) => ({ Head: [b.Head[0], dv * deg * 0.4 * lead, 0], Chest: [b.Chest[0], b.Chest[1] + dv * deg * 0.2 * bump, 0] }) };
+1632:   }, dur, { yaw: (t) => dv * deg * ss(0.2, 0.8, t / dur) });
+1633:   const WB = { pend: true, T: 1.0, v: 1.3, s: 0.6, lift: 0.07, flex: 0.992, bob: 0, lean: 2, armA: 25, armF: -4, armBend: 20, armBend2: 22, twist: 5, toe: [8, 22] };
+1634:   gt('Turn45L', 1, 45, WB, 2); gt('Turn45R', -1, 45, WB, 2);
+1635:   gt('RunTurn', 1, 60, { rocker: 0.1, armF: -10, armBend: 85, armBend2: 10, armOut: 4, T: 0.58, v: 4.4, s: 0.33, lift: 0.18, flex: 0.94, bob: -0.035, lean: 16, armA: 45, twist: 10, toe: [4, 36] }, 1.16);
+1636: }
+1637: 
+1638: 
+1639: // ---------------- 3) GEÇİŞLER: her biri tek klip. Yürüyüş/koşu parametreleri zamanla karıştırılır (durma ↔ yürüyüş ↔ koşu),
+1640: // adım uzunluğu hızla birlikte büyür/küçülür; böylece ayaklar yerde kayma olmadan başlar ve durur. ----------------
+1641: const G_STAND = { pend: 1, T: 1, v: 0, s: 0.6, lift: 0, flex: 0.97, rocker: 0.18, bob: 0, lean: 2, armA: 0, armF: -3, armBend: 14, armBend2: 0, armOut: 4, twist: 0, toe: [0, 0] };
+1642: const G_WALK = { pend: 1, T: 1, v: 1.3, s: 0.6, lift: 0.07, flex: 0.992, rocker: 0.18, bob: 0, lean: 2, armA: 25, armF: -4, armBend: 20, armBend2: 22, armOut: 3, twist: 5, toe: [8, 22] };
+1643: const G_RUN = { pend: 0, T: 0.58, v: 4.4, s: 0.33, lift: 0.18, flex: 0.94, rocker: 0.1, bob: -0.035, lean: 13, armA: 45, armF: -10, armBend: 92, armBend2: 10, armOut: 4, twist: 10, toe: [4, 36] };
+1644: const G_BACK = { pend: 1, T: 1.1, v: 0.8, s: 0.62, lift: 0.05, flex: 0.985, rocker: 0.12, bob: 0, lean: -2, armA: 14, armF: -6, armBend: 22, armBend2: 10, armOut: 3, twist: 5, toe: [18, 6] };
+1645: const mixG = (a, b, k) => {
+1646:   const o = {};
+1647:   new Set([...Object.keys(a), ...Object.keys(b)]).forEach((key) => {
+1648:     const x = a[key] ?? GAIT_DEF[key], y = b[key] ?? GAIT_DEF[key];
+1649:     o[key] = Array.isArray(x) ? x.map((v, i) => v + (y[i] - v) * k) : x + (y - x) * k;
+1650:   });
+1651:   return o;
+1652: };
+1653: // fit: süreyi, bitişteki yürüyüş fazı tam sayı olacak (Walk/Run döngüsüne kesintisiz bağlanacak) biçimde ayarlar
+1654: function transClip(name, dur, from, to, kf, tw, fit) {
+1655:   const spec = (u) => { const g = mixG(from, to, kf(u)); if (tw) tw(u, g); return g; };
+1656:   if (fit) {
+1657:     const N = Math.round(dur * FPS); let P = 0;
+1658:     for (let i = 0; i < N; i++) P += (dur / N) / Object.assign({}, GAIT_DEF, spec(i / N)).T;
+1659:     dur = Math.round(dur * Math.max(1, Math.round(P)) / P * FPS) / FPS;
+1660:   }
+1661:   gaitClip(name, spec, dur);
+1662: }
+1663: // Anahtar kare: ayaklar dünya uzayında [z, yükseklik, pitch]; gövde (D) iki ayağın ortasında ilerler
+1664: const sf = (k, [z, up = 0, pitch]) => { const sd = k === 'L' ? 1 : -1; return { p: [sd * 0.1, ANK + up, z], pitch: pitch ?? (up > 0.02 ? 14 : 0), yaw: 0, pole: [sd * 0.12, 0, 1] }; };
+1665: const SK = (t, hip, L, R, b = {}, lean = 2, D) => [t, { hip: [0, hip, 0], D: [0, D ?? (L[0] + R[0]) / 2],
+1666:   b: { Spine: [lean, 0, 0], Chest: [lean * 0.4, 0, 0], Head: [-lean, 0, 0], ...A(-6, 22, 0, 3), ...b }, L: sf('L', L), R: sf('R', R) }];
+1667: // Adım dizisi: [ayak, mesafe] (mesafe + = ileri, − = geri); ['pause', sn] = bekleme
+1668: function stepClip(name, steps, d = 0.42) {
+1669:   const hip = 0.95, z = { L: 0, R: 0 }, keys = [SK(0, hip, [0], [0])];
+1670:   let t = 0.15; keys.push(SK(t, hip, [0], [0]));
+1671:   const pose = (up, f, hp, arm) => SK(t, hp, [z.L, f === 'L' ? up : 0], [z.R, f === 'R' ? up : 0], arm);
+1672:   steps.forEach(([f, dz]) => {
+1673:     if (f === 'pause') { t += dz; keys.push(pose(0, 'L', hip, {})); return; }
+1674:     const z0 = z[f], s = (f === 'L' ? 1 : -1) * Math.sign(dz), up = 0.06 + 0.05 * Math.abs(dz);
+1675:     const arm = { UpperArm_L: [-6 + 12 * s, 0, 3], UpperArm_R: [-6 - 12 * s, 0, -3] };
+1676:     z[f] = z0 + dz * 0.5; keys.push(pose(up, f, hip + 0.004, arm)); t += d / 2;
+1677:     z[f] = z0 + dz; t += d / 2; keys.push(pose(0, f, hip - 0.01, arm));
+1678:   });
+1679:   t += 0.35; keys.push(pose(0, 'L', 0.955, {}));
+1680:   keyClip(name, t, keys);
+1681: }
+1682: function buildTransitions() {
+1683:   // yürüyüş ↔ durma ↔ koşu
+1684:   transClip('Start', 2.4, G_STAND, G_WALK, (u) => ss(0.05, 0.85, u), (u, g) => { g.lean += 5 * Math.sin(Math.PI * ss(0, 0.7, u)); }, true);
+1685:   transClip('Stop', 1.7, G_WALK, G_STAND, (u) => ss(0.08, 0.85, u));
+1686:   transClip('ToRun', 2.2, G_WALK, G_RUN, (u) => ss(0.1, 0.8, u), null, true);
+1687:   transClip('ToWalk', 2.4, G_RUN, G_WALK, (u) => ss(0.1, 0.85, u), null, true);
+1688:   transClip('Halt', 1.7, G_RUN, G_STAND, (u) => ss(0, 0.8, u), (u, g) => { g.lean -= 6 * Math.sin(Math.PI * ss(0.1, 0.8, u)); });
+1689:   transClip('Accel', 4.6, G_WALK, G_RUN, (u) => ss(0, 0.35, u) * (1 - ss(0.6, 0.95, u)), null, true);
+1690:   transClip('StepBack', 2.4, G_STAND, G_BACK, (u) => ss(0, 0.3, u) * (1 - ss(0.65, 1, u)), (u, g) => { g.ang = 180; });
+1691:   // kısa adımlar
+1692:   stepClip('OneStep', [['L', 0.36], ['R', 0.36], ['pause', 0.4], ['R', -0.36], ['L', -0.36]], 0.45);
+1693:   stepClip('ShortStep', [['L', 0.4], ['R', 0.8], ['L', 0.8], ['R', 0.4]], 0.4);
+1694:   // Recover: öne takılma, kollar açılır, öne yakalama adımı, toparlanma
+1695:   keyClip('Recover', 1.7, [
+1696:     SK(0, 0.96, [0], [0], {}, 2),
+1697:     SK(0.14, 0.95, [0], [0.04, 0.05, 25], A(-20, 25, 0, 20), 10),
+1698:     SK(0.36, 0.93, [0], [0.30, 0.11], A(-50, 10, 0, 42), 22),
+1699:     SK(0.56, 0.90, [0], [0.40, 0], A(-60, 10, 0, 58), 20),
+1700:     SK(0.86, 0.93, [0.24, 0.09], [0.40, 0], A(-35, 15, 0, 35), 11),
+1701:     SK(1.16, 0.945, [0.40, 0], [0.40, 0], A(-14, 20, 0, 12), 4),
+1702:     SK(1.7, 0.955, [0.40], [0.40], {}, 2)]);
+1703:   // Slip: sol ayak öne kayar, gövde geriye devrilir, sağ ayak geriye basıp dengeler, sol ayak toplanır
+1704:   keyClip('Slip', 1.9, [
+1705:     SK(0, 0.96, [0], [0], {}, 2),
+1706:     SK(0.12, 0.955, [0.06, 0, -8], [0], {}, 0),
+1707:     SK(0.32, 0.90, [0.38, 0.01, -10], [0], A(-40, 10, 0, 60), -14),
+1708:     SK(0.58, 0.86, [0.38, 0.01, -8], [-0.16, 0.07], A(-55, 8, 0, 78), -20),
+1709:     SK(0.84, 0.87, [0.38, 0.01], [-0.22, 0], A(-45, 10, 0, 70), -14),
+1710:     SK(1.14, 0.92, [0.0, 0.05], [-0.22, 0], A(-25, 14, 0, 40), -5),
+1711:     SK(1.5, 0.945, [-0.22, 0], [-0.22, 0], A(-8, 20, 0, 8), 1),
+1712:     SK(1.9, 0.955, [-0.22], [-0.22], {}, 2)]);
+1713: }
+1714: 
+1715: // ---------- özellikler paneli ----------
+1716: // Bu sürümde renk/ten/saç seçenekleri kapalı; yalnızca iskelet araçları gösterilir.
+1717: const SHOW_COLORS = false;
+1718: const PROPS = [];
+1719: function buildProps() {
+1720:   const root = document.getElementById('propList');
+1721:   (SHOW_COLORS ? PROPS : []).forEach((p) => {
+1722:     const wrap = document.createElement('div'); wrap.className = 'prop';
+1723:     wrap.innerHTML = `<label>${p.label}</label>`;
+1724:     const row = document.createElement('div'); row.className = 'sw';
+1725:     p.opts.forEach((o, i) => {
+1726:       const b = document.createElement('button');
+1727:       if (o.none) b.className = 'none'; else b.style.background = o.sw;
+1728:       b.setAttribute('aria-label', p.label + ' ' + (i + 1));
+1729:       if (i === 0) b.classList.add('on');
+1730:       b.addEventListener('click', () => {
+1731:         row.querySelectorAll('button').forEach((x) => x.classList.remove('on'));
+1732:         b.classList.add('on'); applyOpt(p.key, o);
+1733:       });
+1734:       row.appendChild(b);
+1735:     });
+1736:     wrap.appendChild(row); root.appendChild(wrap);
+1737:   });
+1738:   const h = document.createElement('div'); h.className = 'prop';
+1739:   h.innerHTML = '<label>Boy</label><input id="height" type="range" min="0.85" max="1.15" step="0.01" value="1">';
+1740:   root.appendChild(h);
+1741:   h.querySelector('input').addEventListener('input', (e) => { player.scale.setScalar(+e.target.value); });
+1742: 
+1743:   const hp = document.createElement('div'); hp.className = 'prop';
+1744:   hp.innerHTML = '<label>El</label><div class="seg"><button data-h="relax" class="on">Rahat</button>' +
+1745:     '<button data-h="fist">Yumruk</button><button data-h="open">Açık</button></div>';
+1746:   root.appendChild(hp);
+1747:   const hb = [...hp.querySelectorAll('button')];
+1748:   hb.forEach((b) => b.addEventListener('click', () => {
+1749:     hb.forEach((x) => x.classList.toggle('on', x === b)); setHandPose(b.dataset.h);
+1750:   }));
+1751: 
+1752:   const fp = document.createElement('div'); fp.className = 'prop';
+1753:   fp.innerHTML = '<label>Ayak parmakları</label><div class="seg"><button data-f="relax" class="on">Rahat</button>' +
+1754:     '<button data-f="up">Yukarı</button><button data-f="curl">Kıvır</button></div>';
+1755:   root.appendChild(fp);
+1756:   const fb = [...fp.querySelectorAll('button')];
+1757:   fb.forEach((b) => b.addEventListener('click', () => {
+1758:     fb.forEach((x) => x.classList.toggle('on', x === b)); setFootPose(b.dataset.f);
+1759:   }));
+1760: }
+1761: 
+1762: // ---------- hareket butonları ----------
+1763: const btns = [...document.querySelectorAll('button[data-a]')];
+1764: let active = null;
+1765: btns.forEach((b) => b.classList.toggle('on', b.dataset.a === 'Idle'));
+1766: const setOn = (a) => btns.forEach((x) => x.classList.toggle('on', x.dataset.a === a));
+1767: const showState = () => { stateEl.textContent = LABEL[current ? current.getClip().name : 'Idle'] || 'Boşta'; };
+1768: let fxTimers = [];                                       // Düş / Yuvarlan / Ölüm zamanlayıcıları
+1769: const clearFx = () => { fxTimers.forEach(clearTimeout); fxTimers = []; };
+1770: const later = (fn, ms) => { fxTimers.push(setTimeout(fn, ms)); };
+1771: const standFromFall = () => { fallDown = false; tumTarget = 0; tumSpeed = 3; };
+1772: const lieDown = (spd, poseName = 'Fall') => { fallDown = true; tumTarget = -Math.PI / 2; tumSpeed = spd; active = null; play(poseName); };
+1773: const recover = () => { standFromFall(); active = null; play('Idle'); showState(); setOn('Idle'); };
+1774: btns.forEach((b) => b.addEventListener('click', () => {
+1775:   const a = b.dataset.a;
+1776:   if (a === 'Death') {                                   // ölüm: aç/kapa
+1777:     clearFx();
+1778:     if (fallDown) { recover(); }
+1779:     else { lieDown(3, 'Death'); stateEl.textContent = 'Yere düştü'; setOn('Death'); }
+1780:     return;
+1781:   }
+1782:   if (a === 'Fall') {                                    // düş, 2 sn sonra kalk
+1783:     clearFx(); lieDown(4, 'Fall'); stateEl.textContent = 'Düşüyor'; setOn('Fall');
+1784:     later(recover, 2000);
+1785:     return;
+1786:   }
+1787:   if (a === 'Roll') {                                    // yere yat, gövde ekseninde bir tur dön, kalk
+1788:     clearFx(); lieDown(5, 'Roll'); stateEl.textContent = 'Yuvarlanıyor'; setOn('Roll');
+1789:     later(() => { if (!turnRad) { turnRad = 2 * Math.PI; turnSpeed = 6; } }, 450);
+1790:     later(recover, 2100);
+1791:     return;
+1792:   }
+1793:   if (fallDown) { clearFx(); standFromFall(); }          // yerdeyken başka hareket seçilirse önce kalk
+1794:   if (a === 'StandUp' && (!current || current.getClip().name !== 'Sit')) {   // oturmadan kalkılmaz
+1795:     stateEl.textContent = 'Zaten ayakta'; later(showState, 1200); return;
+1796:   }
+1797:   if (a === 'Idle' || active === a) { active = null; play('Idle'); }
+1798:   else { active = a; play(a); }
+1799:   setOn(active || 'Idle');
+1800: }));
+1801: 
+1802: // ---------- kamera: sürükle = döndür, iki parmak = yakınlaştır ----------
+1803: let yaw = 0.5, pitch = 0.18, dist = 5.2;
+1804: const ptrs = new Map(); let pinch0 = 0, dist0 = 0;
+1805: const cv = renderer.domElement;
+1806: cv.addEventListener('pointerdown', (e) => {
+1807:   cv.setPointerCapture(e.pointerId); ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+1808:   if (ptrs.size === 2) { const [a, b] = [...ptrs.values()]; pinch0 = Math.hypot(a.x - b.x, a.y - b.y); dist0 = dist; }
+1809: });
+1810: cv.addEventListener('pointermove', (e) => {
+1811:   const p = ptrs.get(e.pointerId); if (!p) return;
+1812:   if (ptrs.size === 1) {
+1813:     yaw -= (e.clientX - p.x) * 0.007;
+1814:     pitch = THREE.MathUtils.clamp(pitch + (e.clientY - p.y) * 0.004, -0.05, 1.1);
+1815:   }
+1816:   p.x = e.clientX; p.y = e.clientY;
+1817:   if (ptrs.size === 2) {
+1818:     const [a, b] = [...ptrs.values()]; const d = Math.hypot(a.x - b.x, a.y - b.y);
+1819:     if (pinch0 > 0) dist = THREE.MathUtils.clamp(dist0 * pinch0 / d, 2.2, 9);
+1820:   }
+1821: });
+1822: const up = (e) => { ptrs.delete(e.pointerId); };
+1823: cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
+1824: cv.addEventListener('wheel', (e) => { dist = THREE.MathUtils.clamp(dist + e.deltaY * 0.004, 2.2, 9); }, { passive: true });
+1825: 
+1826: function resize() {
+1827:   const w = view.clientWidth, h = view.clientHeight; if (!w || !h) return;
+1828:   renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix();
+1829: }
+1830: new ResizeObserver(resize).observe(view);
+1831: addEventListener('resize', resize);
+1832: 
+1833: // ---------- döngü ----------
+1834: const SPEED = { Walk: 1.6, Run: 4.2, WalkBack: -1.6, SlowWalk: 0.96, FastWalk: 2.24, LightRun: 2.94, Jog: 3.57, Sprint: 5.46, BackRun: -4.2, CrouchWalk: 0.96, HalfCrouchWalk: 1.4, Waddle: 1.2, BounceWalk: 1.6, CrossWalk: 1.2, TipWalk: 1.6, HeelWalk: 1.6, LimpWalk: 1.36, Hop: 1.2, FwdJump: 2.0, LongJump: 3.0, Hurdle: 2.0, Crawl: 0.96, Prone: 0.64, KneelWalk: 1.28, StairUp: 1.44, StairDown: 1.44, SlopeUp: 1.6, SlopeDown: 1.6, Rough: 1.28, Sneak: 1.28, StepOver: 0, Climb: 0 };
+1835: const SIDE = { SideR: 1.2, SideL: -1.2, CrossWalk: 1.2, MixStep: 0.6, CrossStep: 0.8, SideRun: 2.8 };                 // yan yürüme: zemin yatay kayar
+1836: let turnRad = 0, turnSpeed = 0;                          // dönüş: kalan açı ve hız (radyan/sn)
+1837: let yawBase = 0;                                         // yön değiştiren klip başlarken gövdenin açısı (radyan)
+1838: const CONT = { Turn45L: 'Walk', Turn45R: 'Walk', RunTurn: 'Run', Start: 'Walk', ToRun: 'Run', ToWalk: 'Walk', Accel: 'Walk' };   // tek seferlik dönüş bitince devam eden klip
+1839: let tumTarget = 0, tumSpeed = 0, fallDown = false;      // gövdeyi (player) öne/arkaya yatırma: hedef açı ve hız
+1840: // HOLD: klip tamamlandığında son pozu korur; kullanıcı başka hareket seçene kadar bekler.
+1841: const HOLD = new Set([
+1842:   'Sit', 'Crouch', 'Kneel', 'PickUp', 'Fall', 'Death', 'Roll'
+1843: ]);
+1844: // ONESHOT: bir kez oynar; bitince CONT varsa yürüyüş/koşuya, yoksa Boşta'ya döner.
+1845: const ONESHOT = new Set([
+1846:   'Jump', 'OneLegHop', 'Hit', 'Attack', 'Defend', 'StandUp', 'PutDown',
+1847:   'Handshake', 'Wave', 'DoorOpen', 'DoorClose', 'Eat', 'Drink', 'Push',
+1848:   'FwdJump', 'LongJump', 'Hurdle', 'LandJump', 'StepOver', 'Climb',
+1849:   'Turn90L', 'Turn90R', 'Turn180', 'Turn360', 'Turn45L', 'Turn45R',
+1850:   'RunTurn', 'Pivot', 'StandTurn', 'Start', 'Stop', 'ToRun', 'ToWalk',
+1851:   'Halt', 'Accel', 'StepBack', 'OneStep', 'ShortStep', 'Recover', 'Slip'
+1852: ]);
+1853: // ---------- hareket eşyaları: elma, bardak, kutu, kapı (yalnızca ilgili hareket sırasında görünür) ----------
+1854: const propMat = (c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.6 });
+1855: const apple = new THREE.Mesh(new THREE.SphereGeometry(0.045, 16, 12), propMat(0xc0392b));
+1856: const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.038, 0.03, 0.1, 16), propMat(0x3b82c4));
+1857: const box = new THREE.Mesh(new THREE.BoxGeometry(0.30, 0.22, 0.24), propMat(0xb98b56));
+1858: const DOOR_Z = 0.38, HINGE_X = 0.35, DOOR_W = 0.9;                 // kapı düzlemi, menteşe, kanat genişliği
+1859: const door = new THREE.Group();                                    // grubun orijini = menteşe
+1860: const doorFrame = new THREE.Group();
+1861: {
+1862:   const wood = propMat(0x8d6e4c), dark = propMat(0x5d4630);
+1863:   const leaf = new THREE.Mesh(new THREE.BoxGeometry(DOOR_W, 2.0, 0.04), wood); leaf.position.set(-DOOR_W / 2, 1.0, 0);
+1864:   const knob = new THREE.Mesh(new THREE.SphereGeometry(0.035, 12, 8), propMat(0xd4af37)); knob.position.set(-DOOR_W + 0.08, 1.15, 0.045);
+1865:   door.add(leaf, knob);
+1866:   const post = (x) => { const m = new THREE.Mesh(new THREE.BoxGeometry(0.06, 2.06, 0.1), dark); m.position.set(x, 1.03, 0); return m; };
+1867:   const lintel = new THREE.Mesh(new THREE.BoxGeometry(DOOR_W + 0.18, 0.06, 0.1), dark); lintel.position.set(HINGE_X - DOOR_W / 2, 2.03, 0);
+1868:   doorFrame.add(post(HINGE_X + 0.03), post(HINGE_X - DOOR_W - 0.03), lintel);
+1869: }
+1870: const BOX_REST = new THREE.Vector3(0, 0.112, 0.307);
+1871: [apple, cup, box, door, doorFrame].forEach((p) => {
+1872:   p.visible = false;
+1873:   p.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+1874:   scene.add(p);
+1875: });
+1876: const EAT_BITES = [0.9, 1.6, 2.3];                                 // Yemek: ısırık anları (sn)
+1877: const OPEN_C = [0.8, 1.5], CLOSE_C = [0.6, 1.5];                   // kapı: elin temas aralığı (sn)
+1878: const DOOR_AJAR = 15 * Math.PI / 180, DOOR_MAX = 62 * Math.PI / 180;
+1879: const PICK_T = 1.0, PUT_T = 1.5;                                   // kutu: tutma / bırakma anı (sn)
+
+========== MALE MODELİ ==========
+Dosya: tools/body_models/male.glb
+Boyut: 4498248 bytes
+SHA256: 86c7cdfa989924b45e2e5110c131a4a4e6251ceb4e71246be68e468f3a32ca86
+Node sayısı: 166
+Skin sayısı: 1
+Mesh sayısı: 2
+Animasyon sayısı: 0
+
+İskelet adı: base_male_body.rig
+Joint sayısı: 163
+
+----- TÜM JOINT ADLARI VE PARENT -----
+ 162 | root                                | parent: base_male_body.rig
+  19 | pelvis.L                            | parent: root
+  18 | upperleg01.L                        | parent: pelvis.L
+  17 | upperleg02.L                        | parent: upperleg01.L
+  16 | lowerleg01.L                        | parent: upperleg02.L
+  15 | lowerleg02.L                        | parent: lowerleg01.L
+  14 | foot.L                              | parent: lowerleg02.L
+   1 | toe1-1.L                            | parent: foot.L
+   0 | toe1-2.L                            | parent: toe1-1.L
+   4 | toe2-1.L                            | parent: foot.L
+   3 | toe2-2.L                            | parent: toe2-1.L
+   2 | toe2-3.L                            | parent: toe2-2.L
+   7 | toe3-1.L                            | parent: foot.L
+   6 | toe3-2.L                            | parent: toe3-1.L
+   5 | toe3-3.L                            | parent: toe3-2.L
+  10 | toe4-1.L                            | parent: foot.L
+   9 | toe4-2.L                            | parent: toe4-1.L
+   8 | toe4-3.L                            | parent: toe4-2.L
+  13 | toe5-1.L                            | parent: foot.L
+  12 | toe5-2.L                            | parent: toe5-1.L
+  11 | toe5-3.L                            | parent: toe5-2.L
+  39 | pelvis.R                            | parent: root
+  38 | upperleg01.R                        | parent: pelvis.R
+  37 | upperleg02.R                        | parent: upperleg01.R
+  36 | lowerleg01.R                        | parent: upperleg02.R
+  35 | lowerleg02.R                        | parent: lowerleg01.R
+  34 | foot.R                              | parent: lowerleg02.R
+  21 | toe1-1.R                            | parent: foot.R
+  20 | toe1-2.R                            | parent: toe1-1.R
+  24 | toe2-1.R                            | parent: foot.R
+  23 | toe2-2.R                            | parent: toe2-1.R
+  22 | toe2-3.R                            | parent: toe2-2.R
+  27 | toe3-1.R                            | parent: foot.R
+  26 | toe3-2.R                            | parent: toe3-1.R
+  25 | toe3-3.R                            | parent: toe3-2.R
+  30 | toe4-1.R                            | parent: foot.R
+  29 | toe4-2.R                            | parent: toe4-1.R
+  28 | toe4-3.R                            | parent: toe4-2.R
+  33 | toe5-1.R                            | parent: foot.R
+  32 | toe5-2.R                            | parent: toe5-1.R
+  31 | toe5-3.R                            | parent: toe5-2.R
+ 161 | spine05                             | parent: root
+ 160 | spine04                             | parent: spine05
+ 159 | spine03                             | parent: spine04
+ 158 | spine02                             | parent: spine03
+  40 | breast.L                            | parent: spine02
+  41 | breast.R                            | parent: spine02
+ 157 | spine01                             | parent: spine02
+  67 | clavicle.L                          | parent: spine01
+  66 | shoulder01.L                        | parent: clavicle.L
+  65 | upperarm01.L                        | parent: shoulder01.L
+  64 | upperarm02.L                        | parent: upperarm01.L
+  63 | lowerarm01.L                        | parent: upperarm02.L
+  62 | lowerarm02.L                        | parent: lowerarm01.L
+  61 | wrist.L                             | parent: lowerarm02.L
+  44 | finger1-1.L                         | parent: wrist.L
+  43 | finger1-2.L                         | parent: finger1-1.L
+  42 | finger1-3.L                         | parent: finger1-2.L
+  48 | metacarpal1.L                       | parent: wrist.L
+  47 | finger2-1.L                         | parent: metacarpal1.L
+  46 | finger2-2.L                         | parent: finger2-1.L
+  45 | finger2-3.L                         | parent: finger2-2.L
+  52 | metacarpal2.L                       | parent: wrist.L
+  51 | finger3-1.L                         | parent: metacarpal2.L
+  50 | finger3-2.L                         | parent: finger3-1.L
+  49 | finger3-3.L                         | parent: finger3-2.L
+  56 | metacarpal3.L                       | parent: wrist.L
+  55 | finger4-1.L                         | parent: metacarpal3.L
+  54 | finger4-2.L                         | parent: finger4-1.L
+  53 | finger4-3.L                         | parent: finger4-2.L
+  60 | metacarpal4.L                       | parent: wrist.L
+  59 | finger5-1.L                         | parent: metacarpal4.L
+  58 | finger5-2.L                         | parent: finger5-1.L
+  57 | finger5-3.L                         | parent: finger5-2.L
+  93 | clavicle.R                          | parent: spine01
+  92 | shoulder01.R                        | parent: clavicle.R
+  91 | upperarm01.R                        | parent: shoulder01.R
+  90 | upperarm02.R                        | parent: upperarm01.R
+  89 | lowerarm01.R                        | parent: upperarm02.R
+  88 | lowerarm02.R                        | parent: lowerarm01.R
+  87 | wrist.R                             | parent: lowerarm02.R
+  70 | finger1-1.R                         | parent: wrist.R
+  69 | finger1-2.R                         | parent: finger1-1.R
+  68 | finger1-3.R                         | parent: finger1-2.R
+  74 | metacarpal1.R                       | parent: wrist.R
+  73 | finger2-1.R                         | parent: metacarpal1.R
+  72 | finger2-2.R                         | parent: finger2-1.R
+  71 | finger2-3.R                         | parent: finger2-2.R
+  78 | metacarpal2.R                       | parent: wrist.R
+  77 | finger3-1.R                         | parent: metacarpal2.R
+  76 | finger3-2.R                         | parent: finger3-1.R
+  75 | finger3-3.R                         | parent: finger3-2.R
+  82 | metacarpal3.R                       | parent: wrist.R
+  81 | finger4-1.R                         | parent: metacarpal3.R
+  80 | finger4-2.R                         | parent: finger4-1.R
+  79 | finger4-3.R                         | parent: finger4-2.R
+  86 | metacarpal4.R                       | parent: wrist.R
+  85 | finger5-1.R                         | parent: metacarpal4.R
+  84 | finger5-2.R                         | parent: finger5-1.R
+  83 | finger5-3.R                         | parent: finger5-2.R
+ 156 | neck01                              | parent: spine01
+ 155 | neck02                              | parent: neck01
+ 154 | neck03                              | parent: neck02
+ 153 | head                                | parent: neck03
+ 112 | jaw                                 | parent: head
+ 100 | special04                           | parent: jaw
+  95 | oris02                              | parent: special04
+  94 | oris01                              | parent: oris02
+  97 | oris06.L                            | parent: special04
+  96 | oris07.L                            | parent: oris06.L
+  99 | oris06.R                            | parent: special04
+  98 | oris07.R                            | parent: oris06.R
+ 111 | tongue00                            | parent: jaw
+ 110 | tongue01                            | parent: tongue00
+ 107 | tongue02                            | parent: tongue01
+ 104 | tongue03                            | parent: tongue02
+ 101 | tongue04                            | parent: tongue03
+ 102 | tongue07.L                          | parent: tongue03
+ 103 | tongue07.R                          | parent: tongue03
+ 105 | tongue06.L                          | parent: tongue02
+ 106 | tongue06.R                          | parent: tongue02
+ 108 | tongue05.L                          | parent: tongue01
+ 109 | tongue05.R                          | parent: tongue01
+ 116 | levator02.L                         | parent: head
+ 115 | levator03.L                         | parent: levator02.L
+ 114 | levator04.L                         | parent: levator03.L
+ 113 | levator05.L                         | parent: levator04.L
+ 120 | levator02.R                         | parent: head
+ 119 | levator03.R                         | parent: levator02.R
+ 118 | levator04.R                         | parent: levator03.R
+ 117 | levator05.R                         | parent: levator04.R
+ 127 | special01                           | parent: head
+ 122 | oris04.L                            | parent: special01
+ 121 | oris03.L                            | parent: oris04.L
+ 124 | oris04.R                            | parent: special01
+ 123 | oris03.R                            | parent: oris04.R
+ 126 | oris06                              | parent: special01
+ 125 | oris05                              | parent: oris06
+ 130 | special03                           | parent: head
+ 128 | levator06.L                         | parent: special03
+ 129 | levator06.R                         | parent: special03
+ 135 | special06.L                         | parent: head
+ 134 | special05.L                         | parent: special06.L
+ 131 | eye.L                               | parent: special05.L
+ 132 | orbicularis03.L                     | parent: special05.L
+ 133 | orbicularis04.L                     | parent: special05.L
+ 140 | special06.R                         | parent: head
+ 139 | special05.R                         | parent: special06.R
+ 136 | eye.R                               | parent: special05.R
+ 137 | orbicularis03.R                     | parent: special05.R
+ 138 | orbicularis04.R                     | parent: special05.R
+ 143 | temporalis01.L                      | parent: head
+ 142 | oculi02.L                           | parent: temporalis01.L
+ 141 | oculi01.L                           | parent: oculi02.L
+ 146 | temporalis01.R                      | parent: head
+ 145 | oculi02.R                           | parent: temporalis01.R
+ 144 | oculi01.R                           | parent: oculi02.R
+ 149 | temporalis02.L                      | parent: head
+ 148 | risorius02.L                        | parent: temporalis02.L
+ 147 | risorius03.L                        | parent: risorius02.L
+ 152 | temporalis02.R                      | parent: head
+ 151 | risorius02.R                        | parent: temporalis02.R
+ 150 | risorius03.R                        | parent: risorius02.R
+
+----- KEMİKLERİN TAM HİYERARŞİSİ -----
+root
+  pelvis.L
+    upperleg01.L
+      upperleg02.L
+        lowerleg01.L
+          lowerleg02.L
+            foot.L
+              toe1-1.L
+                toe1-2.L
+              toe2-1.L
+                toe2-2.L
+                  toe2-3.L
+              toe3-1.L
+                toe3-2.L
+                  toe3-3.L
+              toe4-1.L
+                toe4-2.L
+                  toe4-3.L
+              toe5-1.L
+                toe5-2.L
+                  toe5-3.L
+  pelvis.R
+    upperleg01.R
+      upperleg02.R
+        lowerleg01.R
+          lowerleg02.R
+            foot.R
+              toe1-1.R
+                toe1-2.R
+              toe2-1.R
+                toe2-2.R
+                  toe2-3.R
+              toe3-1.R
+                toe3-2.R
+                  toe3-3.R
+              toe4-1.R
+                toe4-2.R
+                  toe4-3.R
+              toe5-1.R
+                toe5-2.R
+                  toe5-3.R
+  spine05
+    spine04
+      spine03
+        spine02
+          breast.L
+          breast.R
+          spine01
+            clavicle.L
+              shoulder01.L
+                upperarm01.L
+                  upperarm02.L
+                    lowerarm01.L
+                      lowerarm02.L
+                        wrist.L
+                          finger1-1.L
+                            finger1-2.L
+                              finger1-3.L
+                          metacarpal1.L
+                            finger2-1.L
+                              finger2-2.L
+                                finger2-3.L
+                          metacarpal2.L
+                            finger3-1.L
+                              finger3-2.L
+                                finger3-3.L
+                          metacarpal3.L
+                            finger4-1.L
+                              finger4-2.L
+                                finger4-3.L
+                          metacarpal4.L
+                            finger5-1.L
+                              finger5-2.L
+                                finger5-3.L
+            clavicle.R
+              shoulder01.R
+                upperarm01.R
+                  upperarm02.R
+                    lowerarm01.R
+                      lowerarm02.R
+                        wrist.R
+                          finger1-1.R
+                            finger1-2.R
+                              finger1-3.R
+                          metacarpal1.R
+                            finger2-1.R
+                              finger2-2.R
+                                finger2-3.R
+                          metacarpal2.R
+                            finger3-1.R
+                              finger3-2.R
+                                finger3-3.R
+                          metacarpal3.R
+                            finger4-1.R
+                              finger4-2.R
+                                finger4-3.R
+                          metacarpal4.R
+                            finger5-1.R
+                              finger5-2.R
+                                finger5-3.R
+            neck01
+              neck02
+                neck03
+                  head
+                    jaw
+                      special04
+                        oris02
+                          oris01
+                        oris06.L
+                          oris07.L
+                        oris06.R
+                          oris07.R
+                      tongue00
+                        tongue01
+                          tongue02
+                            tongue03
+                              tongue04
+                              tongue07.L
+                              tongue07.R
+                            tongue06.L
+                            tongue06.R
+                          tongue05.L
+                          tongue05.R
+                    levator02.L
+                      levator03.L
+                        levator04.L
+                          levator05.L
+                    levator02.R
+                      levator03.R
+                        levator04.R
+                          levator05.R
+                    special01
+                      oris04.L
+                        oris03.L
+                      oris04.R
+                        oris03.R
+                      oris06
+                        oris05
+                    special03
+                      levator06.L
+                      levator06.R
+                    special06.L
+                      special05.L
+                        eye.L
+                        orbicularis03.L
+                        orbicularis04.L
+                    special06.R
+                      special05.R
+                        eye.R
+                        orbicularis03.R
+                        orbicularis04.R
+                    temporalis01.L
+                      oculi02.L
+                        oculi01.L
+                    temporalis01.R
+                      oculi02.R
+                        oculi01.R
+                    temporalis02.L
+                      risorius02.L
+                        risorius03.L
+                    temporalis02.R
+                      risorius02.R
+                        risorius03.R
+
+========== FEMALE MODELİ ==========
+Dosya: tools/body_models/female.glb
+Boyut: 4497424 bytes
+SHA256: 7e45ef5ef58d4e6a3aa17ef4078cb5ffb02c3964cef67c393973a6d4c0a8cbf8
+Node sayısı: 166
+Skin sayısı: 1
+Mesh sayısı: 2
+Animasyon sayısı: 0
+
+İskelet adı: base_female_body.rig
+Joint sayısı: 163
+
+----- TÜM JOINT ADLARI VE PARENT -----
+ 162 | root                                | parent: base_female_body.rig
+  19 | pelvis.L                            | parent: root
+  18 | upperleg01.L                        | parent: pelvis.L
+  17 | upperleg02.L                        | parent: upperleg01.L
+  16 | lowerleg01.L                        | parent: upperleg02.L
+  15 | lowerleg02.L                        | parent: lowerleg01.L
+  14 | foot.L                              | parent: lowerleg02.L
+   1 | toe1-1.L                            | parent: foot.L
+   0 | toe1-2.L                            | parent: toe1-1.L
+   4 | toe2-1.L                            | parent: foot.L
+   3 | toe2-2.L                            | parent: toe2-1.L
+   2 | toe2-3.L                            | parent: toe2-2.L
+   7 | toe3-1.L                            | parent: foot.L
+   6 | toe3-2.L                            | parent: toe3-1.L
+   5 | toe3-3.L                            | parent: toe3-2.L
+  10 | toe4-1.L                            | parent: foot.L
+   9 | toe4-2.L                            | parent: toe4-1.L
+   8 | toe4-3.L                            | parent: toe4-2.L
+  13 | toe5-1.L                            | parent: foot.L
+  12 | toe5-2.L                            | parent: toe5-1.L
+  11 | toe5-3.L                            | parent: toe5-2.L
+  39 | pelvis.R                            | parent: root
+  38 | upperleg01.R                        | parent: pelvis.R
+  37 | upperleg02.R                        | parent: upperleg01.R
+  36 | lowerleg01.R                        | parent: upperleg02.R
+  35 | lowerleg02.R                        | parent: lowerleg01.R
+  34 | foot.R                              | parent: lowerleg02.R
+  21 | toe1-1.R                            | parent: foot.R
+  20 | toe1-2.R                            | parent: toe1-1.R
+  24 | toe2-1.R                            | parent: foot.R
+  23 | toe2-2.R                            | parent: toe2-1.R
+  22 | toe2-3.R                            | parent: toe2-2.R
+  27 | toe3-1.R                            | parent: foot.R
+  26 | toe3-2.R                            | parent: toe3-1.R
+  25 | toe3-3.R                            | parent: toe3-2.R
+  30 | toe4-1.R                            | parent: foot.R
+  29 | toe4-2.R                            | parent: toe4-1.R
+  28 | toe4-3.R                            | parent: toe4-2.R
+  33 | toe5-1.R                            | parent: foot.R
+  32 | toe5-2.R                            | parent: toe5-1.R
+  31 | toe5-3.R                            | parent: toe5-2.R
+ 161 | spine05                             | parent: root
+ 160 | spine04                             | parent: spine05
+ 159 | spine03                             | parent: spine04
+ 158 | spine02                             | parent: spine03
+  40 | breast.L                            | parent: spine02
+  41 | breast.R                            | parent: spine02
+ 157 | spine01                             | parent: spine02
+  67 | clavicle.L                          | parent: spine01
+  66 | shoulder01.L                        | parent: clavicle.L
+  65 | upperarm01.L                        | parent: shoulder01.L
+  64 | upperarm02.L                        | parent: upperarm01.L
+  63 | lowerarm01.L                        | parent: upperarm02.L
+  62 | lowerarm02.L                        | parent: lowerarm01.L
+  61 | wrist.L                             | parent: lowerarm02.L
+  44 | finger1-1.L                         | parent: wrist.L
+  43 | finger1-2.L                         | parent: finger1-1.L
+  42 | finger1-3.L                         | parent: finger1-2.L
+  48 | metacarpal1.L                       | parent: wrist.L
+  47 | finger2-1.L                         | parent: metacarpal1.L
+  46 | finger2-2.L                         | parent: finger2-1.L
+  45 | finger2-3.L                         | parent: finger2-2.L
+  52 | metacarpal2.L                       | parent: wrist.L
+  51 | finger3-1.L                         | parent: metacarpal2.L
+  50 | finger3-2.L                         | parent: finger3-1.L
+  49 | finger3-3.L                         | parent: finger3-2.L
+  56 | metacarpal3.L                       | parent: wrist.L
+  55 | finger4-1.L                         | parent: metacarpal3.L
+  54 | finger4-2.L                         | parent: finger4-1.L
+  53 | finger4-3.L                         | parent: finger4-2.L
+  60 | metacarpal4.L                       | parent: wrist.L
+  59 | finger5-1.L                         | parent: metacarpal4.L
+  58 | finger5-2.L                         | parent: finger5-1.L
+  57 | finger5-3.L                         | parent: finger5-2.L
+  93 | clavicle.R                          | parent: spine01
+  92 | shoulder01.R                        | parent: clavicle.R
+  91 | upperarm01.R                        | parent: shoulder01.R
+  90 | upperarm02.R                        | parent: upperarm01.R
+  89 | lowerarm01.R                        | parent: upperarm02.R
+  88 | lowerarm02.R                        | parent: lowerarm01.R
+  87 | wrist.R                             | parent: lowerarm02.R
+  70 | finger1-1.R                         | parent: wrist.R
+  69 | finger1-2.R                         | parent: finger1-1.R
+  68 | finger1-3.R                         | parent: finger1-2.R
+  74 | metacarpal1.R                       | parent: wrist.R
+  73 | finger2-1.R                         | parent: metacarpal1.R
+  72 | finger2-2.R                         | parent: finger2-1.R
+  71 | finger2-3.R                         | parent: finger2-2.R
+  78 | metacarpal2.R                       | parent: wrist.R
+  77 | finger3-1.R                         | parent: metacarpal2.R
+  76 | finger3-2.R                         | parent: finger3-1.R
+  75 | finger3-3.R                         | parent: finger3-2.R
+  82 | metacarpal3.R                       | parent: wrist.R
+  81 | finger4-1.R                         | parent: metacarpal3.R
+  80 | finger4-2.R                         | parent: finger4-1.R
+  79 | finger4-3.R                         | parent: finger4-2.R
+  86 | metacarpal4.R                       | parent: wrist.R
+  85 | finger5-1.R                         | parent: metacarpal4.R
+  84 | finger5-2.R                         | parent: finger5-1.R
+  83 | finger5-3.R                         | parent: finger5-2.R
+ 156 | neck01                              | parent: spine01
+ 155 | neck02                              | parent: neck01
+ 154 | neck03                              | parent: neck02
+ 153 | head                                | parent: neck03
+ 112 | jaw                                 | parent: head
+ 100 | special04                           | parent: jaw
+  95 | oris02                              | parent: special04
+  94 | oris01                              | parent: oris02
+  97 | oris06.L                            | parent: special04
+  96 | oris07.L                            | parent: oris06.L
+  99 | oris06.R                            | parent: special04
+  98 | oris07.R                            | parent: oris06.R
+ 111 | tongue00                            | parent: jaw
+ 110 | tongue01                            | parent: tongue00
+ 107 | tongue02                            | parent: tongue01
+ 104 | tongue03                            | parent: tongue02
+ 101 | tongue04                            | parent: tongue03
+ 102 | tongue07.L                          | parent: tongue03
+ 103 | tongue07.R                          | parent: tongue03
+ 105 | tongue06.L                          | parent: tongue02
+ 106 | tongue06.R                          | parent: tongue02
+ 108 | tongue05.L                          | parent: tongue01
+ 109 | tongue05.R                          | parent: tongue01
+ 116 | levator02.L                         | parent: head
+ 115 | levator03.L                         | parent: levator02.L
+ 114 | levator04.L                         | parent: levator03.L
+ 113 | levator05.L                         | parent: levator04.L
+ 120 | levator02.R                         | parent: head
+ 119 | levator03.R                         | parent: levator02.R
+ 118 | levator04.R                         | parent: levator03.R
+ 117 | levator05.R                         | parent: levator04.R
+ 127 | special01                           | parent: head
+ 122 | oris04.L                            | parent: special01
+ 121 | oris03.L                            | parent: oris04.L
+ 124 | oris04.R                            | parent: special01
+ 123 | oris03.R                            | parent: oris04.R
+ 126 | oris06                              | parent: special01
+ 125 | oris05                              | parent: oris06
+ 130 | special03                           | parent: head
+ 128 | levator06.L                         | parent: special03
+ 129 | levator06.R                         | parent: special03
+ 135 | special06.L                         | parent: head
+ 134 | special05.L                         | parent: special06.L
+ 131 | eye.L                               | parent: special05.L
+ 132 | orbicularis03.L                     | parent: special05.L
+ 133 | orbicularis04.L                     | parent: special05.L
+ 140 | special06.R                         | parent: head
+ 139 | special05.R                         | parent: special06.R
+ 136 | eye.R                               | parent: special05.R
+ 137 | orbicularis03.R                     | parent: special05.R
+ 138 | orbicularis04.R                     | parent: special05.R
+ 143 | temporalis01.L                      | parent: head
+ 142 | oculi02.L                           | parent: temporalis01.L
+ 141 | oculi01.L                           | parent: oculi02.L
+ 146 | temporalis01.R                      | parent: head
+ 145 | oculi02.R                           | parent: temporalis01.R
+ 144 | oculi01.R                           | parent: oculi02.R
+ 149 | temporalis02.L                      | parent: head
+ 148 | risorius02.L                        | parent: temporalis02.L
+ 147 | risorius03.L                        | parent: risorius02.L
+ 152 | temporalis02.R                      | parent: head
+ 151 | risorius02.R                        | parent: temporalis02.R
+ 150 | risorius03.R                        | parent: risorius02.R
+
+----- KEMİKLERİN TAM HİYERARŞİSİ -----
+root
+  pelvis.L
+    upperleg01.L
+      upperleg02.L
+        lowerleg01.L
+          lowerleg02.L
+            foot.L
+              toe1-1.L
+                toe1-2.L
+              toe2-1.L
+                toe2-2.L
+                  toe2-3.L
+              toe3-1.L
+                toe3-2.L
+                  toe3-3.L
+              toe4-1.L
+                toe4-2.L
+                  toe4-3.L
+              toe5-1.L
+                toe5-2.L
+                  toe5-3.L
+  pelvis.R
+    upperleg01.R
+      upperleg02.R
+        lowerleg01.R
+          lowerleg02.R
+            foot.R
+              toe1-1.R
+                toe1-2.R
+              toe2-1.R
+                toe2-2.R
+                  toe2-3.R
+              toe3-1.R
+                toe3-2.R
+                  toe3-3.R
+              toe4-1.R
+                toe4-2.R
+                  toe4-3.R
+              toe5-1.R
+                toe5-2.R
+                  toe5-3.R
+  spine05
+    spine04
+      spine03
+        spine02
+          breast.L
+          breast.R
+          spine01
+            clavicle.L
+              shoulder01.L
+                upperarm01.L
+                  upperarm02.L
+                    lowerarm01.L
+                      lowerarm02.L
+                        wrist.L
+                          finger1-1.L
+                            finger1-2.L
+                              finger1-3.L
+                          metacarpal1.L
+                            finger2-1.L
+                              finger2-2.L
+                                finger2-3.L
+                          metacarpal2.L
+                            finger3-1.L
+                              finger3-2.L
+                                finger3-3.L
+                          metacarpal3.L
+                            finger4-1.L
+                              finger4-2.L
+                                finger4-3.L
+                          metacarpal4.L
+                            finger5-1.L
+                              finger5-2.L
+                                finger5-3.L
+            clavicle.R
+              shoulder01.R
+                upperarm01.R
+                  upperarm02.R
+                    lowerarm01.R
+                      lowerarm02.R
+                        wrist.R
+                          finger1-1.R
+                            finger1-2.R
+                              finger1-3.R
+                          metacarpal1.R
+                            finger2-1.R
+                              finger2-2.R
+                                finger2-3.R
+                          metacarpal2.R
+                            finger3-1.R
+                              finger3-2.R
+                                finger3-3.R
+                          metacarpal3.R
+                            finger4-1.R
+                              finger4-2.R
+                                finger4-3.R
+                          metacarpal4.R
+                            finger5-1.R
+                              finger5-2.R
+                                finger5-3.R
+            neck01
+              neck02
+                neck03
+                  head
+                    jaw
+                      special04
+                        oris02
+                          oris01
+                        oris06.L
+                          oris07.L
+                        oris06.R
+                          oris07.R
+                      tongue00
+                        tongue01
+                          tongue02
+                            tongue03
+                              tongue04
+                              tongue07.L
+                              tongue07.R
+                            tongue06.L
+                            tongue06.R
+                          tongue05.L
+                          tongue05.R
+                    levator02.L
+                      levator03.L
+                        levator04.L
+                          levator05.L
+                    levator02.R
+                      levator03.R
+                        levator04.R
+                          levator05.R
+                    special01
+                      oris04.L
+                        oris03.L
+                      oris04.R
+                        oris03.R
+                      oris06
+                        oris05
+                    special03
+                      levator06.L
+                      levator06.R
+                    special06.L
+                      special05.L
+                        eye.L
+                        orbicularis03.L
+                        orbicularis04.L
+                    special06.R
+                      special05.R
+                        eye.R
+                        orbicularis03.R
+                        orbicularis04.R
+                    temporalis01.L
+                      oculi02.L
+                        oculi01.L
+                    temporalis01.R
+                      oculi02.R
+                        oculi01.R
+                    temporalis02.L
+                      risorius02.L
+                        risorius03.L
+                    temporalis02.R
+                      risorius02.R
+                        risorius03.R
+
+========== ERKEK/KADIN İSKELET KARŞILAŞTIRMASI ==========
+Joint sırası ve parent indeksleri aynı mı: True
+
+========== ESKİ MOTOR BAĞIMLILIK TARAMASI ==========
+
+model.glb:
+259: // GLB'de (model.glb) bulunan klipler kod tarafından üzerine yazılmaz.
+777: new GLTFLoader().load('model.glb', (gltf) => {
+
+modelRoot:
+255: let mixer = null, current = null, modelRoot = null;
+322: const bones = []; modelRoot.traverse((o) => { if (o.isBone) bones.push(o); });
+354: modelRoot.updateMatrixWorld(true);
+455: if (!modelRoot) return '';
+460: modelRoot.traverse((o) => {                                                      // katmanı kapalı parçalar dışarıda
+504: modelRoot.traverse((o) => { if (o.isBone && FINGER_RE.test(o.name) && /[123]_[LR]$/.test(o.name)) fingerBones.push(o); });
+533: modelRoot.traverse((o) => { if (o.isBone && TOE_RE.test(o.name) && /[123]_[LR]$/.test(o.name)) toeBones.push(o); });
+549: function collectJaw() { jawBone = modelRoot.getObjectByName('Jaw'); }
+613: if (!modelRoot || !bodyRoot) return;
+616: const source = modelRoot.getObjectByName(sourceName);
+730: if (modelRoot) {
+731: modelRoot.traverse((o) => {
+756: if (skeletonVisible && modelRoot) updateSkeleton();
+778: modelRoot = gltf.scene;
+779: modelRoot.traverse((o) => {
+791: player.add(modelRoot);
+793: mixer = new THREE.AnimationMixer(modelRoot);
+1884: if (!modelRoot || !current) return;
+1885: if (!handR) { handR = modelRoot.getObjectByName('Hand_R'); handL = modelRoot.getObjectByName('Hand_L'); if (!handR) return; }
+1896: modelRoot.updateMatrixWorld(true);
+1948: if (skel.visible && modelRoot) updateSkeleton();
+
+bodyRoot:
+256: let bodyRoot = null;
+613: if (!modelRoot || !bodyRoot) return;
+617: const target = bodyRoot.getObjectByName(targetName);
+630: if (!bodyRoot || !bodyRetargetPairs.length) return;
+667: if (bodyRoot) {
+668: player.remove(bodyRoot);
+669: bodyRoot.traverse((o) => {
+677: bodyRoot = nextRoot;
+678: player.add(bodyRoot);
+740: if (bodyRoot) {
+741: bodyRoot.traverse((o) => {
+
+BODY_RETARGET:
+590: const BODY_RETARGET = [
+615: for (const [sourceName, targetName] of BODY_RETARGET) {
+
+rebuildBodyRetargetMap:
+611: function rebuildBodyRetargetMap() {
+679: rebuildBodyRetargetMap();
+792: rebuildBodyRetargetMap();
+
+updateBodyRetarget:
+629: function updateBodyRetarget() {
+1935: updateBodyRetarget();
+
+AnimationMixer:
+793: mixer = new THREE.AnimationMixer(modelRoot);
+
+GLTFExporter:
+200: import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
+473: const out = await new Promise((res, rej) => new GLTFExporter().parse(scene, res, rej,
+
+buildSkeleton:
+321: function buildSkeleton() {
+1215: buildSkeleton();
+
+updateSkeleton:
+392: function updateSkeleton() {
+756: if (skeletonVisible && modelRoot) updateSkeleton();
+1948: if (skel.visible && modelRoot) updateSkeleton();
+
+collectFingers:
+503: function collectFingers() {
+1213: collectFingers(); setHandPose('relax');
+
+collectToes:
+532: function collectToes() {
+1214: collectToes(); setFootPose('relax'); collectJaw();
+
+collectJaw:
+549: function collectJaw() { jawBone = modelRoot.getObjectByName('Jaw'); }
+1214: collectToes(); setFootPose('relax'); collectJaw();
+
+updateProps:
+1883: function updateProps(dt) {
+1937: updateProps(dt);
+
+function tick:
+1932: function tick() {
+
+function play:
+277: function play(name) {
+
+function buildMoves:
+1476: function buildMoves() {
+
+requestAnimationFrame:
+1973: requestAnimationFrame(tick);
