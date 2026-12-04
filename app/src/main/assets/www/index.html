@@ -253,6 +253,9 @@ scene.add(stool);
 const player = new THREE.Group();
 scene.add(player);
 let mixer = null, current = null, modelRoot = null;
+let bodyRoot = null;
+let bodyLoadToken = 0;
+let bodyRetargetPairs = [];
 // GLB'de (model.glb) bulunan klipler kod tarafından üzerine yazılmaz.
 // Böylece Blender'da yapılan düzenlemeler korunur. timeScale gibi ayarlar yine uygulanır.
 const glbClipNames = new Set();
@@ -584,6 +587,110 @@ function setToolPanel(name) {
 const BODY_TYPE_KEY = 'characterBodyType';
 let selectedBodyType = 'male';
 
+const BODY_RETARGET = [
+  ['Root', 'root'],
+  ['Hips', 'spine01'],
+  ['Spine', 'spine02'],
+  ['Chest', 'spine05'],
+  ['Neck', 'neck01'],
+  ['Head', 'head'],
+  ['UpperArm_L', 'upperarm01.L'],
+  ['LowerArm_L', 'lowerarm01.L'],
+  ['Hand_L', 'wrist.L'],
+  ['UpperArm_R', 'upperarm01.R'],
+  ['LowerArm_R', 'lowerarm01.R'],
+  ['Hand_R', 'wrist.R'],
+  ['UpperLeg_L', 'upperleg01.L'],
+  ['LowerLeg_L', 'lowerleg01.L'],
+  ['Foot_L', 'foot.L'],
+  ['UpperLeg_R', 'upperleg01.R'],
+  ['LowerLeg_R', 'lowerleg01.R'],
+  ['Foot_R', 'foot.R']
+];
+
+function rebuildBodyRetargetMap() {
+  bodyRetargetPairs = [];
+  if (!modelRoot || !bodyRoot) return;
+
+  for (const [sourceName, targetName] of BODY_RETARGET) {
+    const source = modelRoot.getObjectByName(sourceName);
+    const target = bodyRoot.getObjectByName(targetName);
+    if (!source || !target || !source.isBone || !target.isBone) continue;
+
+    bodyRetargetPairs.push({
+      source,
+      target,
+      sourceRest: source.quaternion.clone(),
+      targetRest: target.quaternion.clone()
+    });
+  }
+}
+
+function updateBodyRetarget() {
+  if (!bodyRoot || !bodyRetargetPairs.length) return;
+
+  for (const pair of bodyRetargetPairs) {
+    const delta = pair.sourceRest.clone().invert()
+      .multiply(pair.source.quaternion);
+    pair.target.quaternion.copy(pair.targetRest)
+      .multiply(delta).normalize();
+  }
+}
+
+function loadBodyModel(type) {
+  const token = ++bodyLoadToken;
+  const status = document.getElementById('bodyChoiceStatus');
+  status.textContent = (type === 'male' ? 'Erkek' : 'Kadın') +
+    ' anatomik model yukleniyor...';
+
+  new GLTFLoader().load(
+    'body_models/' + type + '.glb',
+    (gltf) => {
+      if (token !== bodyLoadToken) return;
+
+      const nextRoot = gltf.scene;
+      nextRoot.name = 'AnatomicalBody_' + type;
+
+      nextRoot.traverse((o) => {
+        if (!o.isMesh) return;
+        o.castShadow = true;
+        o.receiveShadow = true;
+        o.frustumCulled = false;
+        const materials = Array.isArray(o.material) ? o.material : [o.material];
+        materials.forEach((m) => {
+          if (!m) return;
+          m.side = THREE.DoubleSide;
+          m.needsUpdate = true;
+        });
+      });
+
+      if (bodyRoot) {
+        player.remove(bodyRoot);
+        bodyRoot.traverse((o) => {
+          if (!o.isMesh) return;
+          o.geometry?.dispose();
+          const materials = Array.isArray(o.material) ? o.material : [o.material];
+          materials.forEach((m) => m?.dispose());
+        });
+      }
+
+      bodyRoot = nextRoot;
+      player.add(bodyRoot);
+      rebuildBodyRetargetMap();
+      applyLayers();
+
+      status.textContent = (type === 'male' ? 'Erkek' : 'Kadın') +
+        ' anatomik model yuklendi.';
+    },
+    undefined,
+    (error) => {
+      if (token !== bodyLoadToken) return;
+      console.error('Beden modeli yuklenemedi:', error);
+      status.textContent = 'Model yuklenemedi. Dosya ve ag yolunu kontrol edin.';
+    }
+  );
+}
+
 function setBodyType(type) {
   if (type !== 'male' && type !== 'female') return;
   selectedBodyType = type;
@@ -598,7 +705,8 @@ function setBodyType(type) {
   male.setAttribute('aria-pressed', String(type === 'male'));
   female.setAttribute('aria-pressed', String(type === 'female'));
   status.textContent = (type === 'male' ? 'Erkek' : 'Kadın') +
-    ' beden seçildi. Standart anatomik model hazırlanma aşamasında.';
+    ' anatomik model yukleniyor...';
+  loadBodyModel(type);
 }
 
 document.getElementById('bodyMaleBtn').addEventListener('click', () => setBodyType('male'));
@@ -617,13 +725,22 @@ function syncLayerButtons() {
 }
 
 function applyLayers() {
-  if (modelRoot) {
-    const overlay = bodyVisible && skeletonVisible;
+  const overlay = bodyVisible && skeletonVisible;
 
+  if (modelRoot) {
     modelRoot.traverse((o) => {
       if (!o.isMesh) return;
       const list = Array.isArray(o.material) ? o.material : [o.material];
+      list.forEach((m) => {
+        if (m) m.visible = false;
+      });
+    });
+  }
 
+  if (bodyRoot) {
+    bodyRoot.traverse((o) => {
+      if (!o.isMesh) return;
+      const list = Array.isArray(o.material) ? o.material : [o.material];
       list.forEach((m) => {
         if (!m) return;
         m.visible = bodyVisible;
@@ -633,10 +750,10 @@ function applyLayers() {
         m.needsUpdate = true;
       });
     });
-
-    skel.visible = skeletonVisible;
-    if (skeletonVisible) updateSkeleton();
   }
+
+  skel.visible = skeletonVisible;
+  if (skeletonVisible && modelRoot) updateSkeleton();
   syncLayerButtons();
 }
 
@@ -672,6 +789,7 @@ new GLTFLoader().load('model.glb', (gltf) => {
     }
   });
   player.add(modelRoot);
+  rebuildBodyRetargetMap();
   mixer = new THREE.AnimationMixer(modelRoot);
   mixer.addEventListener('finished', (e) => {
     const nm = e.action.getClip().name;
@@ -1814,6 +1932,7 @@ const target = new THREE.Vector3(0, 0.95, 0);
 function tick() {
   const dt = Math.min(clock.getDelta(), 0.05);
   if (mixer) mixer.update(dt);
+  updateBodyRetarget();
   updateHand(dt);
   updateProps(dt);
   if (turnRad) {                                         // dönüş: modeli yavaşça döndür
