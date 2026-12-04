@@ -211,6 +211,8 @@ input[type=range]{width:100%;height:28px;margin:0;accent-color:var(--accent)}
     <label class="sl"><span>Omuz genişliği</span><span class="v num" id="v_shoulder"></span><input id="s_shoulder" type="range" min="80" max="125" value="100"></label>
     <label class="sl"><span>Kol boyutu</span><span class="v num" id="v_arm"></span><input id="s_arm" type="range" min="85" max="115" value="100"></label>
     <label class="sl"><span>Bacak boyutu</span><span class="v num" id="v_leg"></span><input id="s_leg" type="range" min="85" max="115" value="100"></label>
+    <label class="sl"><span>Göz boyutu</span><span class="v num" id="v_eye"></span><input id="s_eye" type="range" min="80" max="140" value="100"></label>
+    <label class="sl"><span>Çene boyutu</span><span class="v num" id="v_jaw"></span><input id="s_jaw" type="range" min="85" max="120" value="100"></label>
     <label class="sl"><span>Baş boyutu</span><span class="v num" id="v_head"></span><input id="s_head" type="range" min="85" max="120" value="100"></label>
    </div>
    <div class="charBtns"><button id="randChar" class="btn" type="button">Rastgele</button><button id="resetChar" class="btn" type="button">Sıfırla</button></div>
@@ -605,7 +607,8 @@ const SKINS=['#f1d3b8','#e0ac84','#c68642','#8d5524','#5c3a21','#3d2616','#3d383
 const HAIR_COL=['#14110f','#3b2415','#6a4a2c','#c9a45c','#a2442a','#8d8d90','#f0efe9','#2f6fd6'];
 const CLOTH_COL=['#f2f2f2','#17181c','#b3261e','#2a5db0','#2e7d4f','#e0a31a','#7a3fb0','#c96a8b'];
 const HAIR_STYLES=[['none','Yok'],['short','Kısa'],['long','Uzun'],['pony','At kuyruğu'],['bun','Topuz'],['afro','Kabarık']];
-const DEF={skin:'#e0ac84',height:100,shoulder:100,arm:100,leg:100,head:100,
+const KEYS=['height','shoulder','arm','leg','head','eye','jaw'];
+const DEF={skin:'#e0ac84',height:100,shoulder:100,arm:100,leg:100,head:100,eye:100,jaw:100,
  hairStyle:'short',hair:'#3b2415',clothes:true,top:'#2a5db0',bottom:'#2b2f3a',shoes:'#f2f2f2'};
 let ch=Object.assign({},DEF);
 try{Object.assign(ch,JSON.parse(localStorage.getItem('karakter')||'{}'))}catch(e){}
@@ -632,7 +635,7 @@ function prepareBody(){
  bodyMeshes=[];headBox=new THREE.Box3();
  model.updateMatrixWorld(true);
  const v=new THREE.Vector3();
- const pv=new THREE.Vector3();if(bones['pelvis.L'])bones['pelvis.L'].getWorldPosition(pv);
+ const pv=new THREE.Vector3();if(bones['pelvisL'])bones['pelvisL'].getWorldPosition(pv);
  const waistY=pv.y+0.085*(baseH||1.8);
  model.traverse(o=>{
   if(!o.isSkinnedMesh)return;
@@ -703,13 +706,15 @@ function applyChar(){
  hairMat.color.set(ch.hair);rebuildHair();
  const h=ch.height/100,l=ch.leg/100;
  player.scale.setScalar(h);
- setBone(['clavicle.L','clavicle.R'],ch.shoulder/100);
- setBone(['upperarm01.L','upperarm01.R'],ch.arm/100);
- setBone(['upperleg01.L','upperleg01.R'],l);
+ setBone(['clavicleL','clavicleR'],ch.shoulder/100);
+ setBone(['upperarm01L','upperarm01R'],ch.arm/100);
+ setBone(['upperleg01L','upperleg01R'],l);
  setBone(['head'],ch.head/100);
+ setBone(['eyeL','eyeR'],ch.eye/100);
+ setBone(['jaw'],ch.jaw/100);
  /* bacak uzayınca ayaklar yerde kalsın */
  model.position.y=model.userData.baseY+(l-1)*0.47*baseH;
- for(const k of ['height','shoulder','arm','leg','head']){
+ for(const k of KEYS){
   $('s_'+k).value=ch[k];$('v_'+k).textContent='%'+ch[k];
  }
  for(const [el,key] of SW)el.querySelectorAll('.sw[data-c]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.c===ch[key])));
@@ -741,13 +746,13 @@ for(const [k,label] of HAIR_STYLES){
 }
 hairStylesEl.addEventListener('click',e=>{const b=e.target.closest('[data-s]');if(b){ch.hairStyle=b.dataset.s;applyChar()}});
 clothesOn.addEventListener('click',()=>{ch.clothes=!ch.clothes;applyChar()});
-for(const k of ['height','shoulder','arm','leg','head']){
+for(const k of KEYS){
  $('s_'+k).addEventListener('input',e=>{ch[k]=Number(e.target.value);applyChar()});
 }
 $('resetChar').addEventListener('click',()=>{ch=Object.assign({},DEF);applyChar()});
 $('randChar').addEventListener('click',()=>{
  const r=(a,b)=>Math.round(a+Math.random()*(b-a)),pick=arr=>arr[r(0,arr.length-1)];
- ch={skin:pick(SKINS),height:r(92,108),shoulder:r(88,115),arm:r(92,108),leg:r(92,108),head:r(92,110),
+ ch={skin:pick(SKINS),height:r(92,108),shoulder:r(88,115),arm:r(92,108),leg:r(92,108),head:r(92,110),eye:r(90,120),jaw:r(92,112),
   hairStyle:pick(HAIR_STYLES)[0],hair:pick(HAIR_COL),clothes:true,top:pick(CLOTH_COL),bottom:pick(CLOTH_COL),shoes:pick(CLOTH_COL)};
  applyChar();
 });
