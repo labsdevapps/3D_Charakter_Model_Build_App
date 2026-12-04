@@ -18,7 +18,24 @@ MAP={
 "UpperLeg_R":(["upperleg01.R","upperleg02.R"],[.65,.35]),
 "LowerLeg_L":(["lowerleg01.L","lowerleg02.L"],[.65,.35]),
 "LowerLeg_R":(["lowerleg01.R","lowerleg02.R"],[.65,.35]),
-"Foot_L":(["foot.L"],[1.]),"Foot_R":(["foot.R"],[1.])}
+"Foot_L":(["foot.L"],[1.]),"Foot_R":(["foot.R"],[1.]),
+"Hand_L":(["wrist.L"],[1.]),"Hand_R":(["wrist.R"],[1.])}
+# Hedef modelin dinlenme durusu (A-pose, kollar one acik, bacaklar aralik) animasyon kaynagindan (kollar asagida,
+# bacaklar dikey) farkli. Animasyon uygulanmadan once hedef kemikler kaynagin durusuna hizalanir.
+# (kaynak_baslangic, kaynak_bitis, dondurulecek_hedef_kemik, hedef_baslangic, hedef_bitis)  -> yalnizca yon hizalama
+ALIGN_DIR=[]
+for _k,_s in (("L","L"),("R","R")):
+ ALIGN_DIR+=[
+  ("UpperArm_"+_s,"LowerArm_"+_s,"upperarm01."+_k,"upperarm01."+_k,"lowerarm01."+_k),
+  ("LowerArm_"+_s,"Hand_"+_s,"lowerarm01."+_k,"lowerarm01."+_k,"wrist."+_k),
+  ("UpperLeg_"+_s,"LowerLeg_"+_s,"upperleg01."+_k,"upperleg01."+_k,"lowerleg01."+_k),
+  ("LowerLeg_"+_s,"Foot_"+_s,"lowerleg01."+_k,"lowerleg01."+_k,"foot."+_k)]
+# (dondurulecek_hedef, kaynak_yon_a, kaynak_yon_b, kaynak_yan_a, kaynak_yan_b, hedef_yon_a, hedef_yon_b, hedef_yan_a, hedef_yan_b) -> yon + yuvarlanma (el, ayak)
+ALIGN_FRAME=[]
+for _k in ("L","R"):
+ ALIGN_FRAME+=[
+  ("wrist."+_k,"Hand_"+_k,"Middle1_"+_k,"Index1_"+_k,"Pinky1_"+_k,"wrist."+_k,"finger3-1."+_k,"finger2-1."+_k,"finger5-1."+_k),
+  ("foot."+_k,"Foot_"+_k,"ThirdToe1_"+_k,"BigToe1_"+_k,"LittleToe1_"+_k,"foot."+_k,"toe3-1."+_k,"toe1-1."+_k,"toe5-1."+_k)]
 def qm(a,b):
  x,y,z,w=a;X,Y,Z,W=b
  return [w*X+x*W+y*Z-z*Y,w*Y-x*Z+y*W+z*X,w*Z+x*Y-y*X+z*W,w*W-x*X-y*Y-z*Z]
@@ -84,8 +101,75 @@ def rig(j):
   seen.remove(i);return wq[i]
  for i in range(len(ns)):calc(i)
  return ns,pa,lq,wq
+
+def vsub(a,b):return [a[0]-b[0],a[1]-b[1],a[2]-b[2]]
+def vadd(a,b):return [a[0]+b[0],a[1]+b[1],a[2]+b[2]]
+def vdot(a,b):return a[0]*b[0]+a[1]*b[1]+a[2]*b[2]
+def vcross(a,b):return [a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]]
+def vnorm(a):
+ n=math.sqrt(vdot(a,a))
+ if n<1e-9:raise ValueError("Sifir uzunluklu yon")
+ return [v/n for v in a]
+def q_from_to(a,b):
+ a=vnorm(a);b=vnorm(b);d=vdot(a,b)
+ if d<-0.999999:
+  ax=vcross(a,[1,0,0])
+  if vdot(ax,ax)<1e-6:ax=vcross(a,[0,1,0])
+  ax=vnorm(ax);return [ax[0],ax[1],ax[2],0.]
+ c=vcross(a,b);return qn([c[0],c[1],c[2],1+d])
+def mat_from_frame(d,s):
+ d=vnorm(d);s=vnorm(vsub(s,[v*vdot(s,d) for v in d]));u=vcross(d,s)
+ return [d,s,u]  # satirlar = ortonormal eksenler
+def q_from_mat(m):
+ # m: satirlar x,y,z eksenleri -> donusum matrisi sutunlari bunlar
+ r=[[m[0][0],m[1][0],m[2][0]],[m[0][1],m[1][1],m[2][1]],[m[0][2],m[1][2],m[2][2]]]
+ t=r[0][0]+r[1][1]+r[2][2]
+ if t>0:
+  s=math.sqrt(t+1)*2;return qn([(r[2][1]-r[1][2])/s,(r[0][2]-r[2][0])/s,(r[1][0]-r[0][1])/s,s/4])
+ if r[0][0]>r[1][1] and r[0][0]>r[2][2]:
+  s=math.sqrt(1+r[0][0]-r[1][1]-r[2][2])*2;return qn([s/4,(r[0][1]+r[1][0])/s,(r[0][2]+r[2][0])/s,(r[2][1]-r[1][2])/s])
+ if r[1][1]>r[2][2]:
+  s=math.sqrt(1+r[1][1]-r[0][0]-r[2][2])*2;return qn([(r[0][1]+r[1][0])/s,s/4,(r[1][2]+r[2][1])/s,(r[0][2]-r[2][0])/s])
+ s=math.sqrt(1+r[2][2]-r[0][0]-r[1][1])*2;return qn([(r[0][2]+r[2][0])/s,(r[1][2]+r[2][1])/s,s/4,(r[1][0]-r[0][1])/s])
+def world_pose(nodes):
+ pa={}
+ for i,n in enumerate(nodes):
+  for c in n.get("children",[]):pa[c]=i
+ wq=[None]*len(nodes);wp=[None]*len(nodes)
+ def calc(i):
+  if wq[i] is not None:return
+  lq=qn(nodes[i].get("rotation",I));t=nodes[i].get("translation",[0,0,0]);p=pa.get(i)
+  if p is None:wq[i]=lq;wp[i]=list(t);return
+  calc(p);wq[i]=qn(qm(wq[p],lq));wp[i]=vadd(wp[p],qr(wq[p],t))
+ for i in range(len(nodes)):calc(i)
+ return wq,wp,pa
+def rotate_world(nodes,idx,F):
+ wq,wp,pa=world_pose(nodes);p=pa.get(idx)
+ new=qn(qm(F,wq[idx]));nodes[idx]["rotation"]=qn(qm(qi(wq[p]),new)) if p is not None else new
+def align_rest(j,sd):
+ tn=j["nodes"];ti={n.get("name"):i for i,n in enumerate(tn) if n.get("name")}
+ sn=sd["nodes"];si={n.get("name"):i for i,n in enumerate(sn) if n.get("name")}
+ _,sp,_=world_pose(sn)
+ def spos(n):
+  if n not in si:raise ValueError("Kaynak kemik yok: "+n)
+  return sp[si[n]]
+ def tpos(n,wp):
+  if n not in ti:raise ValueError("Hedef kemik yok: "+n)
+  return wp[ti[n]]
+ # sira onemli: ust kemikler once (kol -> on kol -> el), cunku her adim alt kemiklerin yerini degistirir
+ for sa,sb_,tb,ta,tc in ALIGN_DIR:
+  if ta.startswith("lowerarm") or ta.startswith("lowerleg"):pass
+  _,wp,_=world_pose(tn)
+  F=q_from_to(vsub(tpos(tc,wp),tpos(ta,wp)),vsub(spos(sb_),spos(sa)))
+  rotate_world(tn,ti[tb],F)
+ for tb,sa,sb_,ssa,ssb,ta,tc,tsa,tsb in ALIGN_FRAME:
+  _,wp,_=world_pose(tn)
+  Ms=mat_from_frame(vsub(spos(sb_),spos(sa)),vsub(spos(ssb),spos(ssa)))
+  Mt=mat_from_frame(vsub(tpos(tc,wp),tpos(ta,wp)),vsub(tpos(tsb,wp),tpos(tsa,wp)))
+  F=qm(q_from_mat(Ms),qi(q_from_mat(Mt)))
+  rotate_world(tn,ti[tb],F)
 def convert(body,sd,sb):
- j,b=read(body);sn,sp,sl,sw=rig(sd);tn,tp,tl,tw=rig(j)
+ j,b=read(body);align_rest(j,sd);sn,sp,sl,sw=rig(sd);tn,tp,tl,tw=rig(j)
  si={n.get("name"):i for i,n in enumerate(sn) if n.get("name")}
  ti={n.get("name"):i for i,n in enumerate(tn) if n.get("name")}
  for s,(targets,weights) in MAP.items():
