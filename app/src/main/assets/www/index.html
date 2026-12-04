@@ -159,12 +159,15 @@
       <button data-a="Fall">Düş / kalk</button><button data-a="Balance">Denge kur</button>
     </div></section>
     <section class="menuGroup"><h3>Etkileşim ve günlük eylemler</h3><div class="seg">
-      <button data-a="Reach">Nesne al / bırak</button><button data-a="Push">İt / çek</button>
-      <button data-a="Door">Kapı aç / kapat</button><button data-a="StandUp">Otur / ayağa kalk geçişi</button>
-      <button data-a="Eat">Yemek / içmek</button><button data-a="Greet">El sıkışma / selamlama</button>
+      <button data-a="PickUp">Nesne al</button><button data-a="PutDown">Nesne bırak</button>
+      <button data-a="Push">İt / çek</button><button data-a="StandUp">Ayağa kalk</button>
+      <button data-a="DoorOpen">Kapı aç</button><button data-a="DoorClose">Kapı kapat</button>
+      <button data-a="Eat">Yemek ye</button><button data-a="Drink">Su iç</button>
+      <button data-a="Handshake">El sıkışma</button><button data-a="Wave">Selamlama</button>
     </div></section>
     <section class="menuGroup"><h3>Fiziksel tepki</h3><div class="seg">
-      <button data-a="Attack">Saldır / savun</button><button data-a="Hit">Darbe al</button>
+      <button data-a="Attack">Saldır</button><button data-a="Defend">Savun</button>
+      <button data-a="Hit">Darbe al</button>
       <button data-a="Dizzy">Sersemle</button><button data-a="Death">Ölüm / yere düşüş</button>
     </div></section>
     <p class="hint">Hareketler yaklaşık pozlarla çalışır. Merdiven, yokuş ve engel hareketleri sahnede merdiven, yokuş ya da engel olmadığı için şimdilik yalnızca duruşu ve yürüyüş biçimini değiştirir.</p>
@@ -226,7 +229,7 @@ stool.add(seat);
   const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.41, 8), woodMat);
   leg.position.set(x, 0.205, z); leg.castShadow = true; stool.add(leg);
 });
-stool.position.set(0, 0, -0.06);
+stool.position.set(0, 0, -0.43);   // ayaklar yerinde kalır, kalça geriye tabureye oturur
 stool.visible = false;
 scene.add(stool);
 
@@ -236,32 +239,11 @@ scene.add(player);
 let mixer = null, current = null, modelRoot = null;
 const actions = {};
 const mats = {};            // yalnızca iskelet malzemeleri (bone, teeth)
-const LABEL = { Idle: 'Boşta', Walk: 'Yürüyor', Run: 'Koşuyor', Sit: 'Oturuyor', WalkBack: 'Geri yürüyor', Jump: 'Zıplıyor', Crouch: 'Çömeliyor', Kneel: 'Diz çöküyor', Balance: 'Denge kuruyor', Hit: 'Darbe alıyor', Attack: 'Saldırıyor', Dizzy: 'Sersemliyor', March: 'Yerinde sayıyor', SlowWalk: 'Yavaş yürüyor', FastWalk: 'Hızlı yürüyor', LightRun: 'Hafif koşuyor', Jog: 'Jogging yapıyor', Sprint: 'Sprint atıyor', BackRun: 'Geri koşuyor', StandUp: 'Ayağa kalkıyor', CrouchWalk: 'Çömelerek ilerliyor', HalfCrouchWalk: 'Yarı çömelmiş yürüyor', Waddle: 'Paytak yürüyor', SideR: 'Sağa yan yürüyor', SideL: 'Sola yan yürüyor', Reach: 'Eşyaya uzanıyor', Greet: 'Selamlaşıyor', Door: 'Kapıyla uğraşıyor', Eat: 'Yiyor', Push: 'İtiyor', BounceWalk: 'Sıçrayarak yürüyor', CrossWalk: 'Çapraz yürüyor', TipWalk: 'Parmak ucunda yürüyor', HeelWalk: 'Topukta yürüyor', LimpWalk: 'Aksayarak yürüyor', MixStep: 'Yana karışık adım atıyor', CrossStep: 'Çapraz adım atıyor', SideRun: 'Yan koşuyor', Hop: 'Sekerek ilerliyor', OneLegHop: 'Tek ayakla sıçrıyor', FwdJump: 'İleri atlıyor', LongJump: 'Uzun atlıyor', Hurdle: 'Engel aşıyor', LandJump: 'Atlayıp iniyor', Crawl: 'Emekliyor', Prone: 'Sürünüyor', KneelWalk: 'Dizleri üzerinde ilerliyor', StairUp: 'Merdiven çıkıyor', StairDown: 'Merdiven iniyor', SlopeUp: 'Yokuş çıkıyor', SlopeDown: 'Yokuş iniyor', Rough: 'Engebeli zeminde yürüyor', StepOver: 'Engel aşıyor', Climb: 'Tırmanıyor', Sneak: 'Eğilerek geçiyor', ShortStep: 'Adım atıyor', OneStep: 'Adım atıyor', Recover: 'Toparlanıyor', Slip: 'Toparlanıyor', Death: 'Yere düşüyor' };
+const LABEL = { Idle: 'Boşta', Walk: 'Yürüyor', Run: 'Koşuyor', Sit: 'Oturuyor', WalkBack: 'Geri yürüyor', Jump: 'Zıplıyor', Crouch: 'Çömeliyor', Kneel: 'Diz çöküyor', Balance: 'Denge kuruyor', Hit: 'Darbe alıyor', Attack: 'Saldırıyor', Dizzy: 'Sersemliyor', March: 'Yerinde sayıyor', SlowWalk: 'Yavaş yürüyor', FastWalk: 'Hızlı yürüyor', LightRun: 'Hafif koşuyor', Jog: 'Jogging yapıyor', Sprint: 'Sprint atıyor', BackRun: 'Geri koşuyor', StandUp: 'Ayağa kalkıyor', CrouchWalk: 'Çömelerek ilerliyor', HalfCrouchWalk: 'Yarı çömelmiş yürüyor', Waddle: 'Paytak yürüyor', SideR: 'Sağa yan yürüyor', SideL: 'Sola yan yürüyor', PickUp: 'Nesneyi alıyor', PutDown: 'Nesneyi bırakıyor', DoorOpen: 'Kapıyı açıyor', DoorClose: 'Kapıyı kapatıyor', Eat: 'Yiyor', Drink: 'Su içiyor', Handshake: 'El sıkışıyor', Wave: 'Selam veriyor', Defend: 'Savunuyor', Push: 'İtiyor', BounceWalk: 'Sıçrayarak yürüyor', CrossWalk: 'Çapraz yürüyor', TipWalk: 'Parmak ucunda yürüyor', HeelWalk: 'Topukta yürüyor', LimpWalk: 'Aksayarak yürüyor', MixStep: 'Yana karışık adım atıyor', CrossStep: 'Çapraz adım atıyor', SideRun: 'Yan koşuyor', Hop: 'Sekerek ilerliyor', OneLegHop: 'Tek ayakla sıçrıyor', FwdJump: 'İleri atlıyor', LongJump: 'Uzun atlıyor', Hurdle: 'Engel aşıyor', LandJump: 'Atlayıp iniyor', Crawl: 'Emekliyor', Prone: 'Sürünüyor', KneelWalk: 'Dizleri üzerinde ilerliyor', StairUp: 'Merdiven çıkıyor', StairDown: 'Merdiven iniyor', SlopeUp: 'Yokuş çıkıyor', SlopeDown: 'Yokuş iniyor', Rough: 'Engebeli zeminde yürüyor', StepOver: 'Engel aşıyor', Climb: 'Tırmanıyor', Sneak: 'Eğilerek geçiyor', ShortStep: 'Adım atıyor', OneStep: 'Adım atıyor', Recover: 'Toparlanıyor', Slip: 'Toparlanıyor', Death: 'Yere düşüyor' };
 
 // Otur animasyonu GLB'de yok: kemiklerden kod ile üretiliyor.
 // Model +Z'ye bakıyor; uyluk -X ile öne, baldır +X ile geri döner.
 function q(x, y, z) { return new THREE.Quaternion().setFromEuler(new THREE.Euler(x, y, z)); }
-function makeSitClip() {
-  const D = Math.PI / 180, T = [0, 0.7];
-  const rot = (bone, a, b) => new THREE.QuaternionKeyframeTrack(bone + '.quaternion', T,
-    [...q(...a).toArray(), ...q(...b).toArray()]);
-  const tracks = [
-    new THREE.VectorKeyframeTrack('Hips.position', T, [0, 0.98, 0, 0, 0.545, 0]),
-    rot('UpperLeg_L', [0, 0, 0], [-90 * D, 0, 0]),
-    rot('UpperLeg_R', [0, 0, 0], [-90 * D, 0, 0]),
-    rot('LowerLeg_L', [0, 0, 0], [90 * D, 0, 0]),
-    rot('LowerLeg_R', [0, 0, 0], [90 * D, 0, 0]),
-    rot('Spine',      [0, 0, 0], [-4 * D, 0, 0]),
-    rot('Chest',      [0, 0, 0], [-4 * D, 0, 0]),
-    rot('Head',       [0, 0, 0], [6 * D, 0, 0]),
-    rot('UpperArm_L', [0, 0, 0], [-30 * D, 0, -6 * D]),
-    rot('UpperArm_R', [0, 0, 0], [-30 * D, 0, 6 * D]),
-    rot('LowerArm_L', [0, 0, 0], [-55 * D, 0, 0]),
-    rot('LowerArm_R', [0, 0, 0], [-55 * D, 0, 0]),
-  ];
-  return new THREE.AnimationClip('Sit', 0.7, tracks);
-}
-
 let stoolTimer = null;
 function play(name) {
   const next = actions[name]; if (!next || current === next) return;
@@ -605,7 +587,6 @@ new GLTFLoader().load('model.glb', (gltf) => {
     btns.forEach((x) => x.classList.toggle('on', x.dataset.a === 'Idle'));
   });
   gltf.animations.forEach((c) => { actions[c.name] = mixer.clipAction(c); });
-  actions.Sit = mixer.clipAction(makeSitClip());
   // Pozlardan klip üretici (açılar derece, [t, x, y, z]). Belirtilmeyen kemikler nötr kalır.
   const DEG = Math.PI / 180;
   const POSE_BONES = ['Spine', 'Chest', 'Neck', 'Head', 'UpperArm_L', 'UpperArm_R', 'LowerArm_L', 'LowerArm_R', 'UpperLeg_L', 'UpperLeg_R', 'LowerLeg_L', 'LowerLeg_R'];
@@ -624,12 +605,6 @@ new GLTFLoader().load('model.glb', (gltf) => {
   const jUp = [[0, -15, 0, 0], [0.2, -30, 0, 0], [0.5, 0, 0, 0], [0.8, -25, 0, 0], [1.0, -15, 0, 0]];
   const jLo = [[0, 20, 0, 0], [0.2, 40, 0, 0], [0.5, 5, 0, 0], [0.8, 40, 0, 0], [1.0, 20, 0, 0]];
   const CLIPS = {
-    Crouch: makeClip('Crouch', 0.6, {
-      UpperLeg_L: H(0.6, -65), UpperLeg_R: H(0.6, -65),
-      LowerLeg_L: H(0.6, 85), LowerLeg_R: H(0.6, 85),
-      Spine: H(0.6, -12), Chest: H(0.6, -6), Head: H(0.6, 8),
-      UpperArm_L: H(0.6, -20, 0, -6), UpperArm_R: H(0.6, -20, 0, 6),
-    }, [[0, 0.98], [0.6, 0.72]]),
     Kneel: makeClip('Kneel', 0.6, {
       UpperLeg_L: H(0.6, -10), LowerLeg_L: H(0.6, 85),
       UpperLeg_R: H(0.6, -80), LowerLeg_R: H(0.6, 60),
@@ -640,12 +615,6 @@ new GLTFLoader().load('model.glb', (gltf) => {
       UpperArm_L: [[0, -30, 0, -6], [0.2, -60, 0, -6], [0.5, -150, 0, -10], [0.8, -60, 0, -6], [1.0, -30, 0, -6]],
       UpperArm_R: [[0, -30, 0, 6], [0.2, -60, 0, 6], [0.5, -150, 0, 10], [0.8, -60, 0, 6], [1.0, -30, 0, 6]],
     }, [[0, 0.98], [0.2, 0.85], [0.5, 1.12], [0.8, 0.85], [1.0, 0.98]]),
-    Balance: makeClip('Balance', 1.2, {
-      UpperArm_L: [[0, -10, 0, -75], [1.2, -10, 0, -75]],
-      UpperArm_R: [[0, -10, 0, 75], [1.2, -10, 0, 75]],
-      Spine: [[0, 0, 0, -5], [0.6, 0, 0, 5], [1.2, 0, 0, -5]],
-      Head: [[0, 0, 0, 5], [0.6, 0, 0, -5], [1.2, 0, 0, 5]],
-    }),
     Hit: makeClip('Hit', 0.5, {
       Spine: [[0, 0, 0, 0], [0.1, 22, 0, 0], [0.5, 0, 0, 0]],
       Chest: [[0, 0, 0, 0], [0.1, 14, 0, 0], [0.5, 0, 0, 0]],
@@ -653,18 +622,146 @@ new GLTFLoader().load('model.glb', (gltf) => {
       UpperArm_L: [[0, 0, 0, 0], [0.1, -25, 0, 0], [0.5, 0, 0, 0]],
       UpperArm_R: [[0, 0, 0, 0], [0.1, -25, 0, 0], [0.5, 0, 0, 0]],
     }),
-    Attack: makeClip('Attack', 0.7, {
-      UpperArm_R: [[0, 0, 0, 0], [0.2, -90, 0, 0], [0.5, -90, 0, 0], [0.7, 0, 0, 0]],
-      LowerArm_R: [[0, 0, 0, 0], [0.2, 0, 0, 0], [0.5, 0, 0, 0], [0.7, 0, 0, 0]],
-      UpperArm_L: [[0, 0, 0, 0], [0.2, -45, 0, -6], [0.5, -45, 0, -6], [0.7, 0, 0, 0]],
-      LowerArm_L: [[0, 0, 0, 0], [0.2, -100, 0, 0], [0.5, -100, 0, 0], [0.7, 0, 0, 0]],
-    }),
     Dizzy: makeClip('Dizzy', 1.6, {
       Head: [[0, 8, 0, 12], [0.4, 8, 0, -12], [0.8, 8, 0, 12], [1.2, 8, 0, -12], [1.6, 8, 0, 12]],
       Spine: [[0, 0, 0, 3], [0.8, 0, 0, -3], [1.6, 0, 0, 3]],
     }),
   };
   Object.entries(CLIPS).forEach(([n, c]) => { actions[n] = mixer.clipAction(c); });
+
+  // ---- Poz tabanlı klip üretici: bacak açısından kalça yüksekliği/ayak düzlüğü hesaplanır, ayaklar yerde kalır ----
+  const LT = 0.43, LS = 0.435, ANK = 0.085, HOFF = 0.03;       // uyluk, baldır, ayak bileği yüksekliği, kalça-eklem farkı
+  function stance(a, b) {                                      // uyluk a° önde, diz b° bükülü → [kalça y, kalça z]
+    const A = a * DEG, B = (a - b) * DEG;
+    return [ANK + LT * Math.cos(A) + LS * Math.cos(B) + HOFF, -(LT * Math.sin(A) + LS * Math.sin(B))];
+  }
+  const NOTBONE = new Set(['legs', 'legL', 'legR', 'hip', 'hipRef']);
+  const legOf = (p, side) => (side === 'L' ? (p.legL || p.legs) : (p.legR || p.legs));
+  // frames: [[t, {Kemik: [x,y,z], legs: [uyluk, diz], legL/legR, hip: [dx,dy,dz], hipRef: 'L'|'R'}], ...]  (belirtilmeyen kemik = nötr)
+  function poseClip(name, dur, frames) {
+    const used = new Set(POSE_BONES); let hasLegs = false;
+    frames.forEach(([, p]) => Object.keys(p).forEach((k) => { if (!NOTBONE.has(k)) used.add(k); else if (k.startsWith('leg')) hasLegs = true; }));
+    if (hasLegs) { used.add('Foot_L'); used.add('Foot_R'); }
+    const T = frames.map((f) => f[0]); const tracks = [];
+    used.forEach((bone) => {
+      const vals = [];
+      frames.forEach(([, p]) => {
+        let r = p[bone];
+        if (!r) {
+          const side = bone.endsWith('_L') ? 'L' : bone.endsWith('_R') ? 'R' : null;
+          const lg = side && legOf(p, side);
+          if (lg && bone.startsWith('UpperLeg')) r = [-lg[0], 0, 0];
+          else if (lg && bone.startsWith('LowerLeg')) r = [lg[1], 0, 0];
+          else if (lg && bone.startsWith('Foot')) r = [lg[0] - lg[1], 0, 0];
+        }
+        r = r || [0, 0, 0];
+        vals.push(...q(r[0] * DEG, r[1] * DEG, r[2] * DEG).toArray());
+      });
+      tracks.push(new THREE.QuaternionKeyframeTrack(bone + '.quaternion', T, vals));
+    });
+    const hv = [];
+    frames.forEach(([, p]) => {
+      const sl = stance(...(legOf(p, 'L') || [0, 0])), sr = stance(...(legOf(p, 'R') || [0, 0]));
+      const ref = p.hipRef === 'L' ? sl : p.hipRef === 'R' ? sr : [(sl[0] + sr[0]) / 2, (sl[1] + sr[1]) / 2];
+      const o = p.hip || [0, 0, 0];
+      hv.push(o[0], ref[0] + o[1], ref[1] + o[2]);
+    });
+    tracks.push(new THREE.VectorKeyframeTrack('Hips.position', T, hv));
+    return new THREE.AnimationClip(name, dur, tracks);
+  }
+  // Kol kısayolu: ua = omuz öne açısı, la = dirsek bükme, zi = içe doğru (L: -z, R: +z)
+  const AR = (ua, la, zi = 0) => ({ UpperArm_L: [ua, 0, -zi], UpperArm_R: [ua, 0, zi], LowerArm_L: [la, 0, 0], LowerArm_R: [la, 0, 0] });
+
+  // Saldır: sol jab + sağ direkt
+  const GD = { legs: [18, 36], Head: [4, 0, 0], ...AR(-55, -105, 8) };
+  // Savun: iki kol yüzün önünde, hafif çömelip büzülme, darbe geri tepmesi
+  const DF = { legs: [22, 44], Head: [12, 0, 0], ...AR(-70, -120, 22) };
+  // El sıkışma / Selam / Yemek / İçme
+  const NEWCLIPS = [
+    poseClip('Crouch', 0.7, [[0, {}], [0.7, { legs: [70, 120], Spine: [22, 0, 0], Chest: [10, 0, 0], Head: [-14, 0, 0], ...AR(-28, -15, 0) }]]),
+    poseClip('Attack', 1.3, [
+      [0, {}],
+      [0.22, { ...GD, Spine: [6, 0, 0], Chest: [4, 0, 0] }],
+      [0.38, { ...GD, Spine: [6, -10, 0], Chest: [4, -12, 0], UpperArm_L: [-90, 0, -3], LowerArm_L: [-4, 0, 0] }],
+      [0.55, { ...GD, Spine: [6, 0, 0], Chest: [4, 0, 0] }],
+      [0.72, { ...GD, Spine: [8, 16, 0], Chest: [4, 14, 0], UpperArm_R: [-90, 0, 3], LowerArm_R: [-4, 0, 0] }],
+      [0.95, { ...GD, Spine: [6, 0, 0], Chest: [4, 0, 0] }],
+      [1.3, {}],
+    ]),
+    poseClip('Defend', 1.4, [
+      [0, {}],
+      [0.25, { ...DF, Spine: [14, 0, 0], Chest: [8, 0, 0] }],
+      [0.5, { ...DF, Spine: [6, 0, 0], Chest: [2, 0, 0], hip: [0, 0, -0.04] }],
+      [0.75, { ...DF, Spine: [14, 0, 0], Chest: [8, 0, 0] }],
+      [1.0, { ...DF, Spine: [14, 0, 0], Chest: [8, 0, 0] }],
+      [1.4, {}],
+    ]),
+    poseClip('Handshake', 2.6, [
+      [0, {}],
+      [0.5, { legs: [4, 8], Spine: [8, 0, 0], Head: [6, 0, 0], UpperArm_R: [-45, 0, 8], LowerArm_R: [-60, 0, 0] }],
+      [0.7, { legs: [4, 8], Spine: [8, 0, 0], Head: [6, 0, 0], UpperArm_R: [-45, 0, 8], LowerArm_R: [-60, 0, 0] }],
+      [0.9, { legs: [4, 8], Spine: [8, 0, 0], Head: [8, 0, 0], UpperArm_R: [-45, 0, 8], LowerArm_R: [-78, 0, 0] }],
+      [1.1, { legs: [4, 8], Spine: [8, 0, 0], Head: [6, 0, 0], UpperArm_R: [-45, 0, 8], LowerArm_R: [-55, 0, 0] }],
+      [1.3, { legs: [4, 8], Spine: [8, 0, 0], Head: [8, 0, 0], UpperArm_R: [-45, 0, 8], LowerArm_R: [-78, 0, 0] }],
+      [1.5, { legs: [4, 8], Spine: [8, 0, 0], Head: [6, 0, 0], UpperArm_R: [-45, 0, 8], LowerArm_R: [-55, 0, 0] }],
+      [1.7, { legs: [4, 8], Spine: [8, 0, 0], Head: [8, 0, 0], UpperArm_R: [-45, 0, 8], LowerArm_R: [-78, 0, 0] }],
+      [1.9, { legs: [4, 8], Spine: [8, 0, 0], Head: [6, 0, 0], UpperArm_R: [-45, 0, 8], LowerArm_R: [-60, 0, 0] }],
+      [2.6, {}],
+    ]),
+    poseClip('Wave', 3.0, [
+      [0, {}],
+      [0.5, { Head: [0, 0, -6], UpperArm_R: [-15, 0, -75], LowerArm_R: [0, 0, -100] }],
+      [0.7, { Head: [0, 0, -6], UpperArm_R: [-15, 0, -75], LowerArm_R: [0, 0, -80] }],
+      [1.0, { Head: [0, 0, -6], UpperArm_R: [-15, 0, -75], LowerArm_R: [0, 0, -120] }],
+      [1.3, { Head: [0, 0, -6], UpperArm_R: [-15, 0, -75], LowerArm_R: [0, 0, -80] }],
+      [1.6, { Head: [0, 0, -6], UpperArm_R: [-15, 0, -75], LowerArm_R: [0, 0, -120] }],
+      [1.9, { Head: [0, 0, -6], UpperArm_R: [-15, 0, -75], LowerArm_R: [0, 0, -80] }],
+      [2.2, { Head: [0, 0, -6], UpperArm_R: [-15, 0, -75], LowerArm_R: [0, 0, -105] }],
+      [3.0, {}],
+    ]),
+    poseClip('Eat', 3.1, [
+      [0, {}],
+      [0.5, { Head: [2, 0, 0], UpperArm_R: [-45, 45, 10], LowerArm_R: [-85, 0, 0] }],
+      [0.9, { Head: [10, 0, 0], UpperArm_R: [-60, 100, 0], LowerArm_R: [-142, 0, 0] }],
+      [1.25, { Head: [3, 0, 0], UpperArm_R: [-52, 75, 4], LowerArm_R: [-110, 0, 0] }],
+      [1.6, { Head: [10, 0, 0], UpperArm_R: [-60, 100, 0], LowerArm_R: [-142, 0, 0] }],
+      [1.95, { Head: [3, 0, 0], UpperArm_R: [-52, 75, 4], LowerArm_R: [-110, 0, 0] }],
+      [2.3, { Head: [10, 0, 0], UpperArm_R: [-60, 100, 0], LowerArm_R: [-142, 0, 0] }],
+      [2.65, { Head: [2, 0, 0], UpperArm_R: [-45, 45, 10], LowerArm_R: [-85, 0, 0] }],
+      [3.1, {}],
+    ]),
+    poseClip('Drink', 3.0, [
+      [0, {}],
+      [0.6, { UpperArm_R: [-45, 45, 10], LowerArm_R: [-85, 0, 0] }],
+      [1.2, { Head: [-14, 0, 0], UpperArm_R: [-60, 100, 0], LowerArm_R: [-142, 0, 0] }],
+      [1.9, { Head: [-18, 0, 0], UpperArm_R: [-62, 100, 0], LowerArm_R: [-146, 0, 0] }],
+      [2.3, { Head: [0, 0, 0], UpperArm_R: [-45, 45, 10], LowerArm_R: [-85, 0, 0] }],
+      [3.0, {}],
+    ]),
+  ];
+  // Kapı: sağ el kapı kolunu tutar, iter (açar) ya da çeker (kapatır). Kapı elin konumunu izler.
+  const DR_PUSH = { legs: [6, 12], Spine: [22, 0, 0], Chest: [8, 0, 0], Head: [6, 0, 0], UpperArm_R: [-82, 0, -14], LowerArm_R: [-5, 0, 0] };
+  const DR_REACH = { legs: [4, 8], Spine: [10, 0, 0], Chest: [4, 0, 0], Head: [4, 0, 0], UpperArm_R: [-60, 0, -20], LowerArm_R: [-15, 0, 0] };
+  NEWCLIPS.push(
+    poseClip('DoorOpen', 3.0, [[0, {}], [0.6, DR_REACH], [0.8, { ...DR_REACH, LowerArm_R: [-20, 0, 0] }], [1.5, DR_PUSH], [2.1, { Spine: [6, 0, 0], UpperArm_R: [-30, 0, -8], LowerArm_R: [-20, 0, 0] }], [3.0, {}]]),
+    poseClip('DoorClose', 3.0, [[0, {}], [0.6, DR_PUSH], [1.5, DR_REACH], [2.0, { Spine: [6, 0, 0], UpperArm_R: [-30, 0, -8], LowerArm_R: [-20, 0, 0] }], [3.0, {}]]));
+  // Nesne al / bırak: yerdeki kutuya çömelerek uzan, kaldır, göğüs hizasında taşı; bırakırken tersi
+  const PK_LOW = { legs: [75, 125], Spine: [35, 0, 0], Chest: [25, 0, 0], Head: [-20, 0, 0], ...AR(-64, -5, 20) };
+  const PK_MID = { legs: [25, 45], Spine: [10, 0, 0], Chest: [5, 0, 0], ...AR(-30, -65, 20) };
+  const PK_CARRY = { Spine: [0, 0, 0], ...AR(-25, -70, 20) };
+  NEWCLIPS.push(
+    poseClip('PickUp', 2.4, [[0, {}], [0.7, PK_LOW], [1.0, PK_LOW], [1.7, PK_MID], [2.4, PK_CARRY]]),
+    poseClip('PutDown', 2.4, [[0, PK_CARRY], [0.7, PK_MID], [1.4, PK_LOW], [1.7, PK_LOW], [2.4, {}]]));
+  // Denge kur: sol bacak üstünde tek ayak, kollar yanda sallanır (döngü)
+  const bal = (w) => ({ legL: [0, 0], legR: [65 - 5 * w, 95], hipRef: 'L', hip: [0.045, 0, 0], Foot_R: [20, 0, 0],
+    Spine: [0, 0, -3 + 4 * w], Head: [0, 0, 2 - 3 * w],
+    UpperArm_L: [-5, 0, 80 + 10 * w], UpperArm_R: [-5, 0, -(80 - 10 * w)], LowerArm_L: [-6, 0, 0], LowerArm_R: [-6, 0, 0] });
+  NEWCLIPS.push(poseClip('Balance', 2.4, [[0, bal(0)], [0.6, bal(1)], [1.2, bal(0)], [1.8, bal(-1)], [2.4, bal(0)]]));
+  // Otur: ayaklar yerinde, kalça geriye ve aşağı tabureye iner, gövde öne eğilip doğrulur
+  NEWCLIPS.push(poseClip('Sit', 0.9, [[0, {}],
+    [0.45, { legs: [50, 70], Spine: [24, 0, 0], Chest: [10, 0, 0], ...AR(-35, -30, 0) }],
+    [0.9, { legs: [90, 90], Spine: [-2, 0, 0], Chest: [-2, 0, 0], Head: [4, 0, 0], ...AR(-30, -55, 4) }]]));
+  NEWCLIPS.forEach((c) => { actions[c.name] = mixer.clipAction(c); });
   // Yerinde sayma: Yürü klibinin kopyası; hız tanımsız (0) olduğu için zemin kaymıyor
   const mc = actions.Walk.getClip().clone();
   mc.name = 'March';
@@ -705,10 +802,6 @@ new GLTFLoader().load('model.glb', (gltf) => {
     CrouchWalk: bentWalk('CrouchWalk', { up: [-35, 0, 0], lo: [45, 0, 0] }, 0.78),
     HalfCrouchWalk: bentWalk('HalfCrouchWalk', { up: [-15, 0, 0], lo: [20, 0, 0] }, 0.9),
     Waddle: bentWalk('Waddle', { up: [0, 0, -8], lo: [0, 0, 0] }, 0.95),
-    Reach: makeClip('Reach', 1.6, { Spine: P(1.6, 22), Chest: P(1.6, 10), Head: P(1.6, 12), UpperArm_R: P(1.6, -60), LowerArm_R: P(1.6, -20) }),
-    Greet: makeClip('Greet', 1.6, { UpperArm_R: P(1.6, -60, 0, 20), LowerArm_R: P(1.6, -60) }),
-    Door: makeClip('Door', 1.6, { UpperArm_R: P(1.6, -75), LowerArm_R: P(1.6, -40) }),
-    Eat: makeClip('Eat', 1.6, { UpperArm_R: P(1.6, -70), LowerArm_R: P(1.6, -110), Head: P(1.6, 10) }),
     Push: makeClip('Push', 1.6, { UpperArm_L: P(1.6, -80), UpperArm_R: P(1.6, -80), LowerArm_L: P(1.6, -10), LowerArm_R: P(1.6, -10), Spine: P(1.6, -10) }),
   };
   Object.entries(EXTRA).forEach(([n, c]) => { actions[n] = mixer.clipAction(c); });
@@ -959,7 +1052,7 @@ btns.forEach((b) => b.addEventListener('click', () => {
     return;
   }
   if (a === 'StandUp' && (!current || current.getClip().name !== 'Sit')) {   // oturmadan kalkılmaz
-    stateEl.textContent = 'Önce otur'; later(showState, 1200); return;
+    stateEl.textContent = 'Zaten ayakta'; later(showState, 1200); return;
   }
   if (TURNS[a]) {                                        // dönüş: yerinde, animasyon değiştirmeden
     if (!turnRad) {
@@ -1032,14 +1125,85 @@ function runSeq(list, i = 0) {
   if (i + 1 < list.length) seqTimer = setTimeout(runSeq, list[i][1], list, i + 1);
   else { active = nm === 'Idle' ? null : nm; setOn(active || 'Idle'); }   // dizi bitince buton gerçek duruma uyar
 }   // [derece, derece/sn]
-const HOLD = new Set(['Sit', 'Crouch', 'Kneel']);        // son pozda kalır
-const ONESHOT = new Set(['Hit', 'Attack', 'StandUp', 'Reach', 'Greet', 'Door', 'Eat', 'Push', 'FwdJump', 'LongJump', 'Hurdle', 'LandJump', 'StepOver', 'Climb']);               // bir kez oynar, sonra Boşta'ya döner
+const HOLD = new Set(['Sit', 'Crouch', 'Kneel', 'PickUp']);        // son pozda kalır
+const ONESHOT = new Set(['Hit', 'Attack', 'Defend', 'StandUp', 'PutDown', 'Handshake', 'Wave', 'DoorOpen', 'DoorClose', 'Eat', 'Drink', 'Push', 'FwdJump', 'LongJump', 'Hurdle', 'LandJump', 'StepOver', 'Climb']);               // bir kez oynar, sonra Boşta'ya döner
+// ---------- hareket eşyaları: elma, bardak, kutu, kapı (yalnızca ilgili hareket sırasında görünür) ----------
+const propMat = (c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.6 });
+const apple = new THREE.Mesh(new THREE.SphereGeometry(0.045, 16, 12), propMat(0xc0392b));
+const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.038, 0.03, 0.1, 16), propMat(0x3b82c4));
+const box = new THREE.Mesh(new THREE.BoxGeometry(0.30, 0.22, 0.24), propMat(0xb98b56));
+const DOOR_Z = 0.38, HINGE_X = 0.35, DOOR_W = 0.9;                 // kapı düzlemi, menteşe, kanat genişliği
+const door = new THREE.Group();                                    // grubun orijini = menteşe
+const doorFrame = new THREE.Group();
+{
+  const wood = propMat(0x8d6e4c), dark = propMat(0x5d4630);
+  const leaf = new THREE.Mesh(new THREE.BoxGeometry(DOOR_W, 2.0, 0.04), wood); leaf.position.set(-DOOR_W / 2, 1.0, 0);
+  const knob = new THREE.Mesh(new THREE.SphereGeometry(0.035, 12, 8), propMat(0xd4af37)); knob.position.set(-DOOR_W + 0.08, 1.15, 0.045);
+  door.add(leaf, knob);
+  const post = (x) => { const m = new THREE.Mesh(new THREE.BoxGeometry(0.06, 2.06, 0.1), dark); m.position.set(x, 1.03, 0); return m; };
+  const lintel = new THREE.Mesh(new THREE.BoxGeometry(DOOR_W + 0.18, 0.06, 0.1), dark); lintel.position.set(HINGE_X - DOOR_W / 2, 2.03, 0);
+  doorFrame.add(post(HINGE_X + 0.03), post(HINGE_X - DOOR_W - 0.03), lintel);
+}
+const BOX_REST = new THREE.Vector3(0, 0.112, 0.307);
+[apple, cup, box, door, doorFrame].forEach((p) => { p.visible = false; scene.add(p); });
+const EAT_BITES = [0.9, 1.6, 2.3];                                 // Yemek: ısırık anları (sn)
+const OPEN_C = [0.8, 1.5], CLOSE_C = [0.6, 1.5];                   // kapı: elin temas aralığı (sn)
+const DOOR_AJAR = 15 * Math.PI / 180, DOOR_MAX = 62 * Math.PI / 180;
+const PICK_T = 1.0, PUT_T = 1.5;                                   // kutu: tutma / bırakma anı (sn)
+const _hr = new THREE.Vector3(), _hl = new THREE.Vector3(), _pp = new THREE.Vector3();
+let handR = null, handL = null, doorAng = 0, doorRel = 0, doorWas = false, boxUntil = 0;
+const sm = (a, b, x) => { const u = Math.min(1, Math.max(0, (x - a) / (b - a))); return u * u * (3 - 2 * u); };
+function updateProps(dt) {
+  if (!modelRoot || !current) return;
+  if (!handR) { handR = modelRoot.getObjectByName('Hand_R'); handL = modelRoot.getObjectByName('Hand_L'); if (!handR) return; }
+  const name = current.getClip().name, t = current.time;
+  if (name === 'PutDown') boxUntil = performance.now() + 1500;
+  apple.visible = name === 'Eat'; cup.visible = name === 'Drink';
+  const showDoor = name === 'DoorOpen' || name === 'DoorClose';
+  door.visible = doorFrame.visible = showDoor;
+  box.visible = name === 'PickUp' || name === 'PutDown' || performance.now() < boxUntil;
+  if (!(apple.visible || cup.visible || showDoor || box.visible)) return;
+  modelRoot.updateMatrixWorld(true);
+  handR.getWorldPosition(_hr); handL.getWorldPosition(_hl);
+  if (apple.visible) {
+    apple.position.copy(handR.localToWorld(_pp.set(0, -0.07, 0.035)));
+    apple.scale.setScalar(1 - 0.2 * EAT_BITES.filter((x) => t > x + 0.1).length);
+  }
+  if (cup.visible) {
+    cup.position.copy(handR.localToWorld(_pp.set(0, -0.06, 0.035)));
+    cup.rotation.set(-1.1 * (sm(0.95, 1.4, t) - sm(2.0, 2.4, t)), 0, 0);
+  }
+  if (showDoor) {
+    const open = name === 'DoorOpen';
+    if (!doorWas) { doorAng = open ? 0 : DOOR_AJAR; doorRel = 0; }
+    const thHand = Math.asin(THREE.MathUtils.clamp((_hr.z - DOOR_Z) / (DOOR_W - 0.1), -1, 1));
+    let target;
+    if (open) {
+      if (t < OPEN_C[0]) target = 0;
+      else if (t <= OPEN_C[1]) { target = Math.max(0, thHand); doorRel = target; }
+      else target = doorRel + (DOOR_MAX - doorRel) * sm(0, 1, (t - OPEN_C[1]) / 0.9);
+    } else {
+      if (t < CLOSE_C[0]) target = DOOR_AJAR;
+      else if (t <= CLOSE_C[1]) target = Math.min(DOOR_AJAR, Math.max(0, thHand));
+      else target = 0;
+    }
+    doorAng += (target - doorAng) * Math.min(1, dt * 20);
+    door.position.set(HINGE_X, 0, DOOR_Z); doorFrame.position.set(0, 0, DOOR_Z); door.rotation.y = doorAng;
+  }
+  doorWas = showDoor;
+  if (box.visible) {
+    _pp.addVectors(_hr, _hl).multiplyScalar(0.5); const kk = sm(0.35, 0.9, _pp.y); _pp.y -= 0.154 - 0.114 * kk; _pp.z += 0.10 - 0.03 * kk;   // yerde: eller kutunun üst kenarında, taşırken yan yüzlerde
+    const s = name === 'PickUp' ? sm(PICK_T - 0.1, PICK_T + 0.1, t) : name === 'PutDown' ? 1 - sm(PUT_T - 0.1, PUT_T + 0.1, t) : 0;
+    box.position.lerpVectors(BOX_REST, _pp, s);
+  }
+}
 const clock = new THREE.Clock();
 const target = new THREE.Vector3(0, 0.95, 0);
 function tick() {
   const dt = Math.min(clock.getDelta(), 0.05);
   if (mixer) mixer.update(dt);
   updateHand(dt);
+  updateProps(dt);
   if (turnRad) {                                         // dönüş: modeli yavaşça döndür
     const step = Math.sign(turnRad) * Math.min(Math.abs(turnRad), turnSpeed * dt);
     player.rotation.y += step; turnRad -= step;
