@@ -575,10 +575,23 @@ function syncLayerButtons() {
 
 function applyLayers() {
   if (modelRoot) {
-    skel.visible = skeletonVisible;
-    Object.entries(mats).forEach(([k, m]) => {
-      if (BONE.includes(k)) m.visible = false;
+    const overlay = bodyVisible && skeletonVisible;
+
+    modelRoot.traverse((o) => {
+      if (!o.isMesh) return;
+      const list = Array.isArray(o.material) ? o.material : [o.material];
+
+      list.forEach((m) => {
+        if (!m) return;
+        m.visible = bodyVisible;
+        m.transparent = overlay;
+        m.opacity = overlay ? 0.42 : 1;
+        m.depthWrite = !overlay;
+        m.needsUpdate = true;
+      });
     });
+
+    skel.visible = skeletonVisible;
     if (skeletonVisible) updateSkeleton();
   }
   syncLayerButtons();
