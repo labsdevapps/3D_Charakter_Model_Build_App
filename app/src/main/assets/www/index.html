@@ -1150,10 +1150,10 @@ function keyClip(name, dur, keys, opt = {}) {
 // ---- yürüyüş/koşu üretici: ayak yörüngesi + IK. Zemin kayması yok: duruş fazında ayak, v hızıyla geri gider. ----
 const GAIT_DEF = { T: 1, v: 1.3, s: 0.6, lift: 0.08, flex: 0.99, rocker: 0.18, bob: 0.012, lean: 2, armA: 25, armF: -4, armBend: 20, armBend2: 22,
   armOut: 3, twist: 5, width: 0.1, toe: [8, 22], anklePlus: 0, pitch: 0, roll: 0, sway: 0, cz: 0, ang: 0, toeOut: 0, scan: 0,
-  fwdArc: 0, zSwing: 0, zAlt: false, tiltZ: 0, headX: 0, spineY: 0 };
+  fwdArc: 0, zSwing: 0, zAlt: false, tiltZ: 0, headX: 0, spineY: 0, pend: false };
 function gaitPose(g, ph, t) {
   const mz = Math.cos(g.ang * D2R), mx = Math.sin(g.ang * D2R), f0 = ph - Math.floor(ph);
-  const legs = {};
+  const legs = {}, stance = [];
   let hr = 0;
   [[1, 'L'], [-1, 'R']].forEach(([sd, k]) => {
     const raw = ph + (sd > 0 ? 0 : 0.5), cyc = Math.floor(raw), phi = raw - cyc;
@@ -1173,12 +1173,19 @@ function gaitPose(g, ph, t) {
     const zs = (g.zSwing || 0) * (g.zAlt && (cyc & 1) && sd > 0 ? -1 : 1) * (sd > 0 ? 1 : (g.zSwingR ?? 1));
     const x = cx + mx * rho, z = cz + mz * rho + (g.fwdArc + zs) * extra;
     legs[k] = { p: [x, ANK + g.anklePlus + lift, z], pitch, yaw: sd * g.toeOut };
+    if (phi < s) stance.push([x - sd * HJX, z]);          // duruştaki bacak: kalçaya göre yatay uzaklık
     [-0.5, 0.5].forEach((e) => { hr = Math.max(hr, Math.hypot(cz + mz * step * e, cx + mx * step * e - sd * HJX)); });
   });
-  const H0 = g.H ?? (HJY + ANK + g.anklePlus + g.flex * Math.sqrt(Math.max(0.04, REACH * REACH - hr * hr)));
+  let H0 = g.H ?? (HJY + ANK + g.anklePlus + g.flex * Math.sqrt(Math.max(0.04, REACH * REACH - hr * hr)));
   const c1 = Math.cos(2 * Math.PI * f0);
   const sL = g.sL ?? g.s;
-  const H = H0 + g.bob * Math.cos(4 * Math.PI * (f0 - sL / 2));
+  let H = H0 + g.bob * Math.cos(4 * Math.PI * (f0 - sL / 2));
+  if (g.pend && g.H == null && stance.length) {           // ters sarkaç: kalça, duruştaki bacak (en fazla flex*REACH uzunlukta) dize yakın kalacak kadar yükselir
+    const Lm = REACH * g.flex, K = 60;                    // flex: bacağın en çok uzama oranı (0.99 ≈ 16° diz bükülmesi)
+    let sum = 0;
+    stance.forEach(([dx, dz]) => { sum += Math.exp(-K * Math.sqrt(Math.max(0.04, Lm * Lm - dx * dx - dz * dz))); });
+    H = HJY + ANK + g.anklePlus - Math.log(sum) / K + g.bob; // yumuşak minimum: iki ayak yerdeyken kısıtı en kısa bacak belirler
+  }
   const supp = Math.cos(2 * Math.PI * (f0 - sL / 2));      // + : sol ayak üstünde, − : sağ ayak üstünde
   const armL = 0.5 - 0.5 * c1, armR = 0.5 + 0.5 * c1;
   const scan = g.scan ? g.scan * Math.sin(2 * Math.PI * t / (g.scanT || 3)) : 0;
@@ -1213,13 +1220,16 @@ function gaitClip(name, spec, dur, opt = {}) {
 function buildMoves() {
 // ---------------- 1) YÜRÜYÜŞ, KOŞU VE YER DEĞİŞTİRME (döngüler) ----------------
   const RUNARMS = { rocker: 0.1, armF: -10, armBend: 85, armBend2: 10, armOut: 4 };
-  gaitClip('SlowWalk', { T: 1.5, v: 0.8, s: 0.68, lift: 0.055, flex: 0.93, bob: 0.008, lean: 3, armA: 8, armF: -12, armBend: 25, armBend2: 10, armOut: 10, twist: 3, scan: 14, scanT: 4.5, toe: [4, 14] }, 3);
-  gaitClip('FastWalk', { T: 0.82, v: 2.1, s: 0.55, lift: 0.1, flex: 0.97, bob: 0.016, lean: 6, armA: 38, armF: -6, armBend: 55, armBend2: 25, twist: 9, toe: [10, 30] }, 1.64);
+  // Walk ve Run ana döngüler (eski Walk/Run klibi artık bunlarla değişiyor). pend:true → ters sarkaç kalça yüksekliği: duruş bacağı dize yakın, dizler az bükülü
+  gaitClip('Walk', { pend: true, T: 1.0, v: 1.3, s: 0.6, lift: 0.07, flex: 0.992, bob: 0, lean: 2, armA: 25, armF: -4, armBend: 20, armBend2: 22, twist: 5, toe: [8, 22] }, 2);
+  gaitClip('Run', { ...RUNARMS, T: 0.58, v: 4.4, s: 0.33, lift: 0.18, flex: 0.94, bob: -0.035, lean: 13, armA: 45, armBend: 92, twist: 10, toe: [4, 36] }, 1.16);
+  gaitClip('SlowWalk', { pend: true, rocker: 0.12, T: 1.4, v: 0.7, s: 0.66, lift: 0.05, flex: 0.985, bob: 0, lean: 3, armA: 8, armF: -12, armBend: 25, armBend2: 10, armOut: 10, twist: 3, scan: 14, scanT: 4.2, toe: [4, 14] }, 2.8);
+  gaitClip('FastWalk', { pend: true, rocker: 0.2, T: 0.78, v: 1.85, s: 0.55, lift: 0.09, flex: 0.994, bob: 0, lean: 6, armA: 38, armF: -6, armBend: 55, armBend2: 25, twist: 9, toe: [10, 30] }, 1.56);
   gaitClip('LightRun', { ...RUNARMS, T: 0.74, v: 2.6, s: 0.42, lift: 0.12, flex: 0.93, bob: -0.02, lean: 7, armA: 28, twist: 7, toe: [6, 30] }, 1.48);
   gaitClip('Jog', { ...RUNARMS, T: 0.66, v: 3.3, s: 0.38, lift: 0.14, flex: 0.92, bob: -0.03, lean: 9, armA: 32, armBend: 95, twist: 8, toe: [6, 34] }, 1.32);
   gaitClip('Sprint', { ...RUNARMS, T: 0.5, v: 6.2, s: 0.28, lift: 0.26, flex: 0.95, bob: -0.04, lean: 20, armA: 58, armBend: 90, armBend2: 15, twist: 12, toe: [0, 40], headX: 8 }, 1);
   gaitClip('BackRun', { ...RUNARMS, T: 0.7, v: 2.4, s: 0.4, lift: 0.12, flex: 0.93, bob: -0.02, lean: -5, armA: 26, twist: 6, ang: 180, toe: [30, 8] }, 1.4);
-  gaitClip('WalkBack', { T: 1.1, v: 0.95, s: 0.62, lift: 0.06, flex: 0.96, bob: 0.008, lean: -2, armA: 14, armF: -6, armBend: 22, armBend2: 10, ang: 180, toe: [18, 6], scan: 10, scanT: 4.4 }, 2.2);
+  gaitClip('WalkBack', { pend: true, rocker: 0.12, T: 1.1, v: 0.8, s: 0.62, lift: 0.05, flex: 0.985, bob: 0, lean: -2, armA: 14, armF: -6, armBend: 22, armBend2: 10, ang: 180, toe: [18, 6], scan: 10, scanT: 4.4 }, 2.2);
   gaitClip('March', { T: 1.0, v: 0, s: 0.5, lift: 0.34, flex: 0.98, bob: 0.01, lean: -1, armA: 40, armF: -12, armBend: 90, armBend2: 6, twist: 6, fwdArc: 0.22, toe: [0, 30] }, 2);
   gaitClip('TipWalk', { rocker: 0.06, T: 1.0, v: 0.95, s: 0.6, lift: 0.07, flex: 0.97, bob: 0.01, lean: -1, armA: 8, armF: -4, armBend: 30, armBend2: 6, armOut: 38, anklePlus: 0.115, pitch: 56, toe: [0, 6], headX: 0 }, 2);
   gaitClip('HeelWalk', { rocker: 0.06, T: 1.1, v: 1.0, s: 0.62, lift: 0.045, flex: 0.97, bob: 0.006, lean: -3, armA: 10, armF: -4, armBend: 12, armBend2: 4, anklePlus: 0.02, pitch: -34, toe: [0, 0] }, 2.2);
