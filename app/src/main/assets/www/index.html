@@ -1665,7 +1665,11 @@ const doorFrame = new THREE.Group();
   doorFrame.add(post(HINGE_X + 0.03), post(HINGE_X - DOOR_W - 0.03), lintel);
 }
 const BOX_REST = new THREE.Vector3(0, 0.112, 0.307);
-[apple, cup, box, door, doorFrame].forEach((p) => { p.visible = false; scene.add(p); });
+[apple, cup, box, door, doorFrame].forEach((p) => {
+  p.visible = false;
+  p.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+  scene.add(p);
+});
 const EAT_BITES = [0.9, 1.6, 2.3];                                 // Yemek: ısırık anları (sn)
 const OPEN_C = [0.8, 1.5], CLOSE_C = [0.6, 1.5];                   // kapı: elin temas aralığı (sn)
 const DOOR_AJAR = 15 * Math.PI / 180, DOOR_MAX = 62 * Math.PI / 180;
@@ -1680,6 +1684,9 @@ function updateProps(dt) {
   if (name === 'PutDown') boxUntil = performance.now() + 1500;
   apple.visible = name === 'Eat'; cup.visible = name === 'Drink';
   const showDoor = name === 'DoorOpen' || name === 'DoorClose';
+  // Kapı animasyonu bittikten sonra durum bayrağını sıfırla; sonraki açma/kapama
+  // hareketi önceki kapı açısına takılmadan kendi başlangıç açısından başlasın.
+  if (!showDoor) doorWas = false;
   door.visible = doorFrame.visible = showDoor;
   box.visible = name === 'PickUp' || name === 'PutDown' || performance.now() < boxUntil;
   if (!(apple.visible || cup.visible || showDoor || box.visible)) return;
