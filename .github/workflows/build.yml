@@ -24,6 +24,9 @@ jobs:
       - name: Retarget 83 skeletal animation clips
         run: python3 tools/retarget_anims.py
 
+      - name: Apply motion engine clips (Talk, Crouch, Fall, Roll, ...)
+        run: python3 tools/apply_motion.py
+
       - name: Build debug APK
         run: gradle assembleDebug --no-daemon --stacktrace
 
