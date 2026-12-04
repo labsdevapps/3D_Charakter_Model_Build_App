@@ -77,10 +77,7 @@
     </div>
   </div>
   <aside id="props">
-    <div id="bodyPanel" hidden>
-      <button class="secBtn" data-sec="propsBody" aria-expanded="true">BODY AYARLARI ▾</button>
-      <div id="propsBody"><div id="propList"></div></div>
-    </div>
+    <div id="bodyPanel" hidden></div>
     <div id="skeletonPanel">
       <button class="secBtn" data-sec="moveBody" aria-expanded="true">Hareket ▾</button>
       <div id="moveBody"><input id="moveSearch" type="search" placeholder="Hareket ara…" autocomplete="off" aria-label="Hareket ara">
@@ -560,30 +557,49 @@ function updateHand(dt) {
 
 // Katman: yalnızca iskelet görünürlüğü.
 const BONE = ['bone', 'teeth'];
+
+let bodyVisible = false;
 let skeletonVisible = true;
 let activeToolPanel = 'skeleton';
+
 function setToolPanel(name) {
   activeToolPanel = name;
   document.getElementById('bodyPanel').hidden = name !== 'body';
   document.getElementById('skeletonPanel').hidden = name !== 'skeleton';
-  document.querySelectorAll('#tools button').forEach((b) => {
-    b.classList.toggle('on', b.dataset.panel === name);
-  });
 }
+
+function syncLayerButtons() {
+  document.querySelector('[data-panel="body"]').classList.toggle('on', bodyVisible);
+  document.querySelector('[data-panel="skeleton"]').classList.toggle('on', skeletonVisible);
+}
+
 function applyLayers() {
-  if (!modelRoot) return;
-  skel.visible = skeletonVisible;
-  Object.entries(mats).forEach(([k, m]) => {
-    if (BONE.includes(k)) m.visible = false;
-  });
-  if (skeletonVisible) updateSkeleton();
+  if (modelRoot) {
+    skel.visible = skeletonVisible;
+    Object.entries(mats).forEach(([k, m]) => {
+      if (BONE.includes(k)) m.visible = false;
+    });
+    if (skeletonVisible) updateSkeleton();
+  }
+  syncLayerButtons();
 }
+
 document.querySelectorAll('#tools button').forEach((b) => b.addEventListener('click', () => {
   const panel = b.dataset.panel;
-  setToolPanel(panel);
-  if (panel === 'skeleton') skeletonVisible = true;
+
+  if (panel === 'body') {
+    bodyVisible = !bodyVisible;
+    setToolPanel('body');
+  } else if (panel === 'skeleton') {
+    skeletonVisible = !skeletonVisible;
+    setToolPanel('skeleton');
+  }
+
   applyLayers();
 }));
+
+setToolPanel('skeleton');
+syncLayerButtons();
 
 new GLTFLoader().load('model.glb', (gltf) => {
   modelRoot = gltf.scene;
