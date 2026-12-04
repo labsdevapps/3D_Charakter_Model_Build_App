@@ -109,6 +109,12 @@ input[type=range]{width:100%;height:28px;margin:0;accent-color:var(--accent)}
 .sl input{grid-column:1/-1}
 .charBtns{display:flex;gap:8px}
 .charBtns .btn{flex:1}
+/* saç / kıyafet */
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chips button{min-height:34px;padding:0 12px;border:1px solid var(--line);border-radius:999px;background:var(--panel);font-size:13px;font-weight:600;color:var(--muted)}
+.chips button[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:#fff}
+.sub{margin:10px 0 6px;font-size:12px;color:var(--muted)}
+.sw.sm{width:34px;height:34px}
 /* Çok dar yatay ekranlar */
 @media (max-width:700px){:root{--panelW:280px}.opts{display:none}}
 @media (max-height:340px){.brand p{display:none}.btn.round{width:46px;height:46px;min-height:46px}}
@@ -190,6 +196,16 @@ input[type=range]{width:100%;height:28px;margin:0;accent-color:var(--accent)}
   </div>
   <div id="charView" hidden>
    <div class="group"><h2>Ten rengi</h2><div id="skinSw" class="swatches"></div></div>
+   <div class="group"><h2>Saç</h2>
+    <div id="hairStyles" class="chips"></div>
+    <div class="sub">Saç rengi</div><div id="hairSw" class="swatches"></div>
+   </div>
+   <div class="group"><h2>Kıyafet</h2>
+    <div class="chips"><button id="clothesOn" type="button" aria-pressed="true">Giyinik</button></div>
+    <div class="sub">Üst</div><div id="topSw" class="swatches"></div>
+    <div class="sub">Alt</div><div id="botSw" class="swatches"></div>
+    <div class="sub">Ayakkabı</div><div id="shoeSw" class="swatches"></div>
+   </div>
    <div class="group"><h2>Vücut oranları</h2>
     <label class="sl"><span>Boy</span><span class="v num" id="v_height"></span><input id="s_height" type="range" min="85" max="115" value="100"></label>
     <label class="sl"><span>Omuz genişliği</span><span class="v num" id="v_shoulder"></span><input id="s_shoulder" type="range" min="80" max="125" value="100"></label>
@@ -368,7 +384,7 @@ async function loadBody(type){
   frameModel(model);
   model.userData.baseY=model.position.y;
   baseH=Math.max(new THREE.Box3().setFromObject(model).getSize(new THREE.Vector3()).y,0.1);
-  indexBones();applyChar();
+  indexBones();prepareBody();buildHairRoot();applyChar();
   loading.hidden=true;
   info.textContent=(type==='male'?'Erkek':'Kadın')+' model, '+clips.length+' hareket';
   const idle=clips.find(c=>c.name==='Idle')||clips[0];
@@ -586,21 +602,105 @@ saveBtn.addEventListener('click',async()=>{
 
 /* ---------- Karakter oluşturucu ---------- */
 const SKINS=['#f1d3b8','#e0ac84','#c68642','#8d5524','#5c3a21','#3d2616','#3d3836'];
-const DEF={skin:'#3d3836',height:100,shoulder:100,arm:100,leg:100,head:100};
+const HAIR_COL=['#14110f','#3b2415','#6a4a2c','#c9a45c','#a2442a','#8d8d90','#f0efe9','#2f6fd6'];
+const CLOTH_COL=['#f2f2f2','#17181c','#b3261e','#2a5db0','#2e7d4f','#e0a31a','#7a3fb0','#c96a8b'];
+const HAIR_STYLES=[['none','Yok'],['short','Kısa'],['long','Uzun'],['pony','At kuyruğu'],['bun','Topuz'],['afro','Kabarık']];
+const DEF={skin:'#e0ac84',height:100,shoulder:100,arm:100,leg:100,head:100,
+ hairStyle:'short',hair:'#3b2415',clothes:true,top:'#2a5db0',bottom:'#2b2f3a',shoes:'#f2f2f2'};
 let ch=Object.assign({},DEF);
 try{Object.assign(ch,JSON.parse(localStorage.getItem('karakter')||'{}'))}catch(e){}
 let baseH=1;
 const bones={};
+let headBox=null,hairRoot=null,hairStyleNow='',bodyMeshes=[];
+const hairMat=new THREE.MeshStandardMaterial({color:0x3b2415,roughness:.85,side:THREE.DoubleSide});
+
 function indexBones(){
  for(const k in bones)delete bones[k];
  if(!model)return;
  model.traverse(o=>{if(o.isBone)bones[o.name]=o});
 }
 function setBone(names,v){names.forEach(n=>{const b=bones[n];if(b)b.scale.setScalar(v)})}
+
+/* Bölge boyama: her köşe baskın kemiğine göre ten / üst / alt / ayakkabı grubuna girer */
+function groupOf(name){
+ if(/^(foot|toe)/.test(name))return 3;
+ if(/^(pelvis|upperleg|lowerleg|root)/.test(name))return 2;
+ if(/^(spine|breast|clavicle|shoulder|upperarm)/.test(name))return 1;
+ return 0;
+}
+function prepareBody(){
+ bodyMeshes=[];headBox=new THREE.Box3();
+ model.updateMatrixWorld(true);
+ const v=new THREE.Vector3();
+ const pv=new THREE.Vector3();if(bones['pelvis.L'])bones['pelvis.L'].getWorldPosition(pv);
+ const waistY=pv.y+0.085*(baseH||1.8);
+ model.traverse(o=>{
+  if(!o.isSkinnedMesh)return;
+  const g=o.geometry,si=g.attributes.skinIndex,sw=g.attributes.skinWeight,pos=g.attributes.position;
+  if(!si||!sw)return;
+  const bn=o.skeleton.bones,headStart=bn.findIndex(b=>b.name==='head'),n=pos.count;
+  const grp=new Uint8Array(n);
+  for(let i=0;i<n;i++){
+   let best=0,bw=-1;
+   for(let k=0;k<4;k++){const w=sw.getComponent(i,k);if(w>bw){bw=w;best=si.getComponent(i,k)}}
+   const bone=bn[best];
+   grp[i]=bone?groupOf(bone.name):0;
+   if(grp[i]===1&&/^spine/.test(bone.name)){v.fromBufferAttribute(pos,i).applyMatrix4(o.matrixWorld);if(v.y<waistY)grp[i]=2}
+   if(bone&&best>=headStart&&headStart>=0){v.fromBufferAttribute(pos,i).applyMatrix4(o.matrixWorld);headBox.expandByPoint(v)}
+  }
+  g.setAttribute('color',new THREE.BufferAttribute(new Float32Array(n*3),3));
+  o.userData.grp=grp;
+  (Array.isArray(o.material)?o.material:[o.material]).forEach(m=>{if(m){m.vertexColors=true;m.color.set(0xffffff);m.needsUpdate=true}});
+  bodyMeshes.push(o);
+ });
+}
+function paintBody(){
+ const cols=[ch.skin,ch.clothes?ch.top:ch.skin,ch.clothes?ch.bottom:ch.skin,ch.clothes?ch.shoes:ch.skin].map(h=>new THREE.Color(h));
+ for(const o of bodyMeshes){
+  const arr=o.geometry.attributes.color,grp=o.userData.grp;
+  for(let i=0;i<grp.length;i++){const c=cols[grp[i]];arr.setXYZ(i,c.r,c.g,c.b)}
+  arr.needsUpdate=true;
+ }
+}
+
+/* Saç: kafa kemiğine bağlı basit parçalar */
+function buildHairRoot(){
+ hairRoot=null;hairStyleNow='';
+ const head=bones.head;
+ if(!head||!headBox||headBox.isEmpty())return;
+ player.scale.setScalar(1);model.updateMatrixWorld(true);
+ const c=headBox.getCenter(new THREE.Vector3()),sz=headBox.getSize(new THREE.Vector3());
+ const wp=new THREE.Vector3(),wq=new THREE.Quaternion(),ws=new THREE.Vector3();
+ head.matrixWorld.decompose(wp,wq,ws);
+ hairRoot=new THREE.Group();
+ hairRoot.position.copy(head.worldToLocal(c.clone()));
+ hairRoot.quaternion.copy(wq).invert();
+ hairRoot.scale.set(1/ws.x,1/ws.y,1/ws.z);
+ hairRoot.userData={a:sz.x/2,b:sz.y/2,d:sz.z/2};
+ head.add(hairRoot);
+}
+function ell(rx,ry,rz,px,py,pz,theta,tilt){
+ const m=new THREE.Mesh(new THREE.SphereGeometry(1,28,18,0,Math.PI*2,0,theta||Math.PI),hairMat);
+ m.scale.set(rx,ry,rz);m.position.set(px,py,pz);m.rotation.x=tilt||0;m.frustumCulled=false;return m;
+}
+function rebuildHair(){
+ if(!hairRoot||hairStyleNow===ch.hairStyle)return;
+ hairStyleNow=ch.hairStyle;
+ hairRoot.children.slice().forEach(m=>{hairRoot.remove(m);m.geometry.dispose()});
+ const {a,b,d}=hairRoot.userData,st=ch.hairStyle;
+ if(st==='none')return;
+ const cap=(t)=>ell(a*1.12,b*0.95,d*1.1,0,b*0.2,-d*0.05,t,-0.3);
+ if(st==='short')hairRoot.add(cap(1.55));
+ else if(st==='long'){hairRoot.add(cap(1.7));hairRoot.add(ell(a*1.05,b*1.5,d*0.45,0,-b*0.75,-d*0.7));}
+ else if(st==='pony'){hairRoot.add(cap(1.65));hairRoot.add(ell(a*0.3,b*0.95,a*0.3,0,-b*0.2,-d*1.3));}
+ else if(st==='bun'){hairRoot.add(cap(1.6));hairRoot.add(ell(a*0.55,a*0.55,a*0.55,0,b*1.15,-d*0.3));}
+ else if(st==='afro')hairRoot.add(ell(a*1.75,b*1.2,d*1.55,0,b*0.3,-d*0.1,2.05,-0.2));
+}
+
 function applyChar(){
  if(!model)return;
- const c=new THREE.Color(ch.skin);
- model.traverse(o=>{if(o.isMesh){(Array.isArray(o.material)?o.material:[o.material]).forEach(m=>{if(m&&m.color)m.color.copy(c)})}});
+ paintBody();
+ hairMat.color.set(ch.hair);rebuildHair();
  const h=ch.height/100,l=ch.leg/100;
  player.scale.setScalar(h);
  setBone(['clavicle.L','clavicle.R'],ch.shoulder/100);
@@ -612,25 +712,43 @@ function applyChar(){
  for(const k of ['height','shoulder','arm','leg','head']){
   $('s_'+k).value=ch[k];$('v_'+k).textContent='%'+ch[k];
  }
- skinSw.querySelectorAll('.sw[data-c]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.c===ch.skin)));
+ for(const [el,key] of SW)el.querySelectorAll('.sw[data-c]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.c===ch[key])));
+ hairStylesEl.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.s===ch.hairStyle)));
+ clothesOn.setAttribute('aria-pressed',String(ch.clothes));
  try{localStorage.setItem('karakter',JSON.stringify(ch))}catch(e){}
 }
-const skinSw=$('skinSw');
-for(const c of SKINS){
- const b=document.createElement('button');b.type='button';b.className='sw';b.dataset.c=c;b.style.background=c;b.setAttribute('aria-label','Ten '+c);
- skinSw.appendChild(b);
+
+const SW=[];
+function makeSwatches(id,colors,key,small){
+ const el=$(id);SW.push([el,key]);
+ for(const c of colors){
+  const b=document.createElement('button');b.type='button';b.className='sw'+(small?' sm':'');b.dataset.c=c;b.style.background=c;b.setAttribute('aria-label',c);
+  el.appendChild(b);
+ }
+ const w=document.createElement('label');w.className='sw custom'+(small?' sm':'');w.title='Özel renk';
+ const i=document.createElement('input');i.type='color';i.value=ch[key];i.addEventListener('input',()=>{ch[key]=i.value;applyChar()});
+ w.appendChild(i);el.appendChild(w);
+ el.addEventListener('click',e=>{const b=e.target.closest('.sw[data-c]');if(b){ch[key]=b.dataset.c;applyChar()}});
 }
-{const w=document.createElement('label');w.className='sw custom';w.title='Özel renk';
- const i=document.createElement('input');i.type='color';i.value=ch.skin;i.addEventListener('input',()=>{ch.skin=i.value;applyChar()});
- w.appendChild(i);skinSw.appendChild(w)}
-skinSw.addEventListener('click',e=>{const b=e.target.closest('.sw[data-c]');if(b){ch.skin=b.dataset.c;applyChar()}});
+makeSwatches('skinSw',SKINS,'skin');
+makeSwatches('hairSw',HAIR_COL,'hair',true);
+makeSwatches('topSw',CLOTH_COL,'top',true);
+makeSwatches('botSw',CLOTH_COL,'bottom',true);
+makeSwatches('shoeSw',CLOTH_COL,'shoes',true);
+const hairStylesEl=$('hairStyles'),clothesOn=$('clothesOn');
+for(const [k,label] of HAIR_STYLES){
+ const b=document.createElement('button');b.type='button';b.dataset.s=k;b.textContent=label;hairStylesEl.appendChild(b);
+}
+hairStylesEl.addEventListener('click',e=>{const b=e.target.closest('[data-s]');if(b){ch.hairStyle=b.dataset.s;applyChar()}});
+clothesOn.addEventListener('click',()=>{ch.clothes=!ch.clothes;applyChar()});
 for(const k of ['height','shoulder','arm','leg','head']){
  $('s_'+k).addEventListener('input',e=>{ch[k]=Number(e.target.value);applyChar()});
 }
 $('resetChar').addEventListener('click',()=>{ch=Object.assign({},DEF);applyChar()});
 $('randChar').addEventListener('click',()=>{
- const r=(a,b)=>Math.round(a+Math.random()*(b-a));
- ch={skin:SKINS[r(0,SKINS.length-1)],height:r(92,108),shoulder:r(88,115),arm:r(92,108),leg:r(92,108),head:r(92,110)};
+ const r=(a,b)=>Math.round(a+Math.random()*(b-a)),pick=arr=>arr[r(0,arr.length-1)];
+ ch={skin:pick(SKINS),height:r(92,108),shoulder:r(88,115),arm:r(92,108),leg:r(92,108),head:r(92,110),
+  hairStyle:pick(HAIR_STYLES)[0],hair:pick(HAIR_COL),clothes:true,top:pick(CLOTH_COL),bottom:pick(CLOTH_COL),shoes:pick(CLOTH_COL)};
  applyChar();
 });
 const modeMotion=$('modeMotion'),modeChar=$('modeChar');
