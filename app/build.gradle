@@ -18,11 +18,6 @@ android {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
     }
-
-    // .glb dosyasi sikistirilmasin
-    androidResources {
-        noCompress 'glb'
-    }
 }
 
 dependencies {

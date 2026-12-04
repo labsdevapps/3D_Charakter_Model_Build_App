@@ -168,6 +168,80 @@ def align_rest(j,sd):
   Mt=mat_from_frame(vsub(tpos(tc,wp),tpos(ta,wp)),vsub(tpos(tsb,wp),tpos(tsa,wp)))
   F=qm(q_from_mat(Ms),qi(q_from_mat(Mt)))
   rotate_world(tn,ti[tb],F)
+def prune(times,rows,path,interp,eps_rot=0.0008,eps_pos=0.0002):
+ """Dogrusal (LINEAR) kanallardan, aradaki degerleri gorsel fark yaratmadan yeniden uretilebilen anahtar kareleri atar."""
+ n=len(rows)
+ if interp!="LINEAR" or n<3:return times,rows
+ def fits(a,e,m):
+  ta,te,tm=times[a][0],times[e][0],times[m][0]
+  if te<=ta:return False
+  f=(tm-ta)/(te-ta)
+  if path=="rotation":
+   qa,qe=rows[a],rows[e]
+   if sum(x*y for x,y in zip(qa,qe))<0:qe=[-v for v in qe]
+   q=qn([x+(y-x)*f for x,y in zip(qa,qe)])
+   d=abs(sum(x*y for x,y in zip(q,rows[m])))
+   return 2*math.acos(min(1.,d))<eps_rot
+  return all(abs(x+(y-x)*f-z)<eps_pos for x,y,z in zip(rows[a],rows[e],rows[m]))
+ keep=[0];a=0;e=2
+ while e<n:
+  if all(fits(a,e,m) for m in range(a+1,e)):e+=1
+  else:keep.append(e-1);a=e-1;e=a+2
+ keep.append(n-1)
+ return [times[i] for i in keep],[rows[i] for i in keep]
+def add_raw(j,b,data,count,comp,typ,normalized=False):
+ b.extend(b"\0"*(-len(b)%4));off=len(b);b.extend(data)
+ j.setdefault("bufferViews",[]).append({"buffer":0,"byteOffset":off,"byteLength":len(data),"target":34962})
+ a={"bufferView":len(j["bufferViews"])-1,"componentType":comp,"count":count,"type":typ}
+ if normalized:a["normalized"]=True
+ j.setdefault("accessors",[]).append(a);return len(j["accessors"])-1
+def quantize_meshes(j,b):
+ """WEIGHTS_0 float->ubyte(normalized), TEXCOORD_0 float->ushort(normalized): gorsel fark yok, dosya ~1.2 MB kucuk."""
+ for m in j.get("meshes",[]):
+  for pr in m["primitives"]:
+   at=pr["attributes"]
+   if "WEIGHTS_0" in at and j["accessors"][at["WEIGHTS_0"]]["componentType"]==5126:
+    _,rows=vals(j,b,at["WEIGHTS_0"]);out=bytearray()
+    for r in rows:
+     t=sum(r) or 1.;q=[int(round(v/t*255)) for v in r];q[q.index(max(q))]+=255-sum(q);out+=bytes(q)
+    at["WEIGHTS_0"]=add_raw(j,b,out,len(rows),5121,"VEC4",True)
+   if "TEXCOORD_0" in at and j["accessors"][at["TEXCOORD_0"]]["componentType"]==5126:
+    _,rows=vals(j,b,at["TEXCOORD_0"])
+    if all(0<=v<=1 for r in rows for v in r):
+     out=bytearray()
+     for r in rows:out+=struct.pack("<HH",*[int(round(v*65535)) for v in r])
+     at["TEXCOORD_0"]=add_raw(j,b,out,len(rows),5123,"VEC2",True)
+def gc(j,b):
+ """Hicbir yerden kullanilmayan accessor ve bufferView verilerini dosyadan atar."""
+ used=set()
+ for m in j.get("meshes",[]):
+  for pr in m["primitives"]:
+   used.update(pr["attributes"].values())
+   if "indices" in pr:used.add(pr["indices"])
+ for sk in j.get("skins",[]):
+  if "inverseBindMatrices" in sk:used.add(sk["inverseBindMatrices"])
+ for an in j.get("animations",[]):
+  for sm in an["samplers"]:used.add(sm["input"]);used.add(sm["output"])
+ order=sorted(used);amap={o:i for i,o in enumerate(order)}
+ for m in j.get("meshes",[]):
+  for pr in m["primitives"]:
+   pr["attributes"]={k:amap[v] for k,v in pr["attributes"].items()}
+   if "indices" in pr:pr["indices"]=amap[pr["indices"]]
+ for sk in j.get("skins",[]):
+  if "inverseBindMatrices" in sk:sk["inverseBindMatrices"]=amap[sk["inverseBindMatrices"]]
+ for an in j.get("animations",[]):
+  for sm in an["samplers"]:sm["input"]=amap[sm["input"]];sm["output"]=amap[sm["output"]]
+ accs=[j["accessors"][o] for o in order]
+ vorder=sorted({a["bufferView"] for a in accs if "bufferView" in a});vmap={}
+ nb=bytearray();nv=[]
+ for v in vorder:
+  bv=j["bufferViews"][v];nb.extend(b"\0"*(-len(nb)%4));off=len(nb)
+  o=bv.get("byteOffset",0);nb.extend(b[o:o+bv["byteLength"]])
+  n=dict(bv);n["byteOffset"]=off;vmap[v]=len(nv);nv.append(n)
+ for a in accs:
+  if "bufferView" in a:a["bufferView"]=vmap[a["bufferView"]]
+ j["accessors"]=accs;j["bufferViews"]=nv
+ return nb
 def convert(body,sd,sb):
  j,b=read(body);align_rest(j,sd);sn,sp,sl,sw=rig(sd);tn,tp,tl,tw=rig(j)
  si={n.get("name"):i for i,n in enumerate(sn) if n.get("name")}
@@ -178,7 +252,7 @@ def convert(body,sd,sb):
    if t not in ti:raise ValueError("Hedef kemik yok: "+t)
  strans=[n.get("translation",[0,0,0]) for n in sn]
  ttrans=[n.get("translation",[0,0,0]) for n in tn]
- clips=[];channels_total=0
+ clips=[];channels_total=0;tcache={}
  for clip in sd.get("animations",[]):
   chout=[];sout=[]
   for ch in clip["channels"]:
@@ -199,7 +273,7 @@ def convert(body,sd,sb):
     for r in src:
      d=[r[k]-strans[idx][k] for k in range(3)];v=qr(basis,d)
      rows.append([ttrans[dst][k]+v[k] for k in range(3)])
-    outs=[add(j,b,rows,"VEC3")];dests=[dst];paths=["translation"]
+    data=[rows];dests=[dst];paths=["translation"]
    else:
     if oa["type"]!="VEC4":raise ValueError("Rotation VEC4 olmali")
     dests=[ti[n] for n in targets];sets=[[] for _ in dests]
@@ -209,16 +283,19 @@ def convert(body,sd,sb):
       basis=qn(qm(qi(tw[dst]),sw[idx]))
       mapped=qn(qm(qm(basis,delta),qi(basis)))
       sets[k].append(qn(qm(tl[dst],qp(mapped,weights[k]))))
-    outs=[add(j,b,r,"VEC4") for r in sets];paths=["rotation"]*len(dests)
-   inp=add(j,b,times,"SCALAR",True)
-   for dst,out,path2 in zip(dests,outs,paths):
-    sout.append({"input":inp,"output":out,"interpolation":interp})
+    data=sets;paths=["rotation"]*len(dests)
+   for dst,rws,path2 in zip(dests,data,paths):
+    tt,rr=prune(times,rws,path2,interp)
+    key=tuple(t[0] for t in tt)
+    if key not in tcache:tcache[key]=add(j,b,tt,"SCALAR",True)
+    out=add(j,b,rr,"VEC3" if path2=="translation" else "VEC4")
+    sout.append({"input":tcache[key],"output":out,"interpolation":interp})
     chout.append({"sampler":len(sout)-1,"target":{"node":dst,"path":path2}})
     channels_total+=1
   if not chout:raise ValueError("Aktarilamayan klip: "+str(clip.get("name")))
   clips.append({"name":clip.get("name","Motion"),"channels":chout,"samplers":sout})
  if len(clips)!=len(sd.get("animations",[])):raise ValueError("Tum klipler aktarilmadi")
- j["animations"]=clips;out=OUT/(body.stem+"_animated.glb");out.parent.mkdir(parents=True,exist_ok=True);write(out,j,b)
+ j["animations"]=clips;quantize_meshes(j,b);b=gc(j,b);out=OUT/(body.stem+"_animated.glb");out.parent.mkdir(parents=True,exist_ok=True);write(out,j,b)
  print(out.name,len(clips),"klip",channels_total,"kanal",out.stat().st_size,"byte")
  return out
 def main():
