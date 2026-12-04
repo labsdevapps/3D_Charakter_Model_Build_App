@@ -112,7 +112,7 @@ def foot_state(st, t, slope=0.0):
 
 
 def steady_plan(T, v, beta, off=0.5, nstep=14, x=0.105, toe=6.0, drift=0.12, lift=0.10, hs=12, to=-28, po=0.0,
-                sm=2.0, liftR=None, betaR=None):
+                sm=2.0, liftR=None, betaR=None, vx=0.0):
     steps = {"L": [], "R": []}
     betaR = beta if betaR is None else betaR
     for side in "LR":
@@ -125,7 +125,7 @@ def steady_plan(T, v, beta, off=0.5, nstep=14, x=0.105, toe=6.0, drift=0.12, lif
             tu = td + b * T
             tm = 0.5 * (td + tu)
             z = v * tm - drift * 0.35 * (1 if v >= 0 else -1)
-            steps[side].append(make_step(td, tu, z, x=sg * x, yaw=sg * toe, drift=drift * (1 if v >= 0 else -1),
+            steps[side].append(make_step(td, tu, z, x=sg * x + vx * tm, yaw=sg * toe, drift=drift * (1 if v >= 0 else -1),
                                          lift=lf, hs=hs, to=to, po=po, sm=sm))
     return steps
 
@@ -148,7 +148,7 @@ DEFAULT = dict(
     ka=55.0, a0=3.0, abd=6.0, e0=14.0, ek=14.0,
     kp=14.0, kt=16.0, kr=115.0,
     lean=3.0, pp=3.0, head=0.0, spr=0.65, sway_sig=0.07, H_sig=0.04,
-    kyaw=0.6, crouch_knee=0.0, trunk_roll=0.0, zoff=0.0,
+    kyaw=0.6, crouch_knee=0.0, trunk_roll=0.0, zoff=0.0, vx=0.0, T=1.0,
 )
 
 
@@ -163,7 +163,7 @@ def gait_frames(rig, steps, t0, N, dt, P=None, slope=0.0):
     for side in "LR":
         for t, zpp in zip(times, zp):
             zg, x, yaw, lift, pitch = foot_state(steps[side], t)
-            F[side].append([zg - zpp, x, yaw, lift, pitch])
+            F[side].append([zg - zpp, x - p["vx"] * t, yaw, lift, pitch])
 
     def instance(side, t):
         for s in steps[side]:
@@ -187,7 +187,7 @@ def gait_frames(rig, steps, t0, N, dt, P=None, slope=0.0):
     maxL = p["fmax"] * rig.leg_len
     Hraw = []
     for i in range(len(times)):
-        Hd = p["Hc"] - p["flight_bounce"] * (1.0 - flight[i])
+        Hd = p["Hc"] + p["bounce"] * 0.5 * (1.0 - math.cos(4 * math.pi * times[i] / p["T"])) - p["flight_bounce"] * (1.0 - flight[i])
         b = Hd
         for side, sg in (("L", 1), ("R", -1)):
             zr, x, *_ = F[side][i]
