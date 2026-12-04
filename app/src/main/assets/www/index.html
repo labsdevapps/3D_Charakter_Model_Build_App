@@ -84,7 +84,7 @@ button:disabled{opacity:.55}
 <strong>Hareket kütüphanesi</strong>
 <small id="motionStatus">Bir hareket seçin</small>
 </div>
-<span class="motionCount">09 HAREKET</span>
+<span class="motionCount">83 HAREKET</span>
 </div>
 
 <div id="motionCategories" class="motionCategories">
@@ -234,12 +234,13 @@ async function loadBody(type){
  setStatus('Model yükleniyor…');
 
  if(model){
+  if(mixer){mixer.stopAllAction();mixer.uncacheRoot(model);mixer=null;}
   player.remove(model);
   model=null;
  }
 
  try{
-  const gltf=await loader.loadAsync('./body_models/'+type+'.glb');
+  const gltf=await loader.loadAsync('./body_models/'+type+'_animated.glb');
   if(token!==loadToken)return;
 
   model=gltf.scene;
@@ -259,12 +260,15 @@ async function loadBody(type){
   });
 
   player.add(model);
-  collectRig(model);
-  resetRig();
+  mixer=new THREE.AnimationMixer(model);
+  mixer.timeScale=motionSpeedValueNow;
+  mixer.addEventListener('finished',onMotionFinished);
+  motionClips=gltf.animations||[];
+  activeAction=null;activeMotion='';motionPlaying=false;
+  renderMotionCards();
+  const idleClip=motionClips.find(c=>/^idle$/i.test(c.name))||motionClips[0];
+  if(idleClip)startMotion(idleClip.name);
   frameModel(model);
-  motionTime=0;
-  motionPlaying=false;
-  updateMotionButtons();
   loading.style.display='none';
   setStatus((type==='male'?'Erkek':'Kadın')+' modeli yüklendi.');
  }catch(error){
@@ -350,22 +354,9 @@ document.getElementById('save').addEventListener('click',()=>{
 });
 
 
-// ============================================================
-// YENİ HAREKET MOTORU — 163 eklemli ortak erkek/kadın iskeleti
-// Her karede dinlenme pozu temel alınır; dönüşler delta olarak eklenir.
-// ============================================================
-const motionDefinitions = [
- {id:'idle',name:'Doğal bekleme',icon:'🧍',category:'basic',duration:4},
- {id:'walk',name:'Yürüme',icon:'🚶',category:'locomotion',duration:1.2},
- {id:'run',name:'Koşma',icon:'🏃',category:'locomotion',duration:0.8},
- {id:'sit',name:'Oturma',icon:'🪑',category:'action',duration:3},
- {id:'bend',name:'Öne eğilme',icon:'🙇',category:'action',duration:2.5},
- {id:'jump',name:'Zıplama',icon:'⬆️',category:'action',duration:1.1},
- {id:'wave',name:'El sallama',icon:'👋',category:'upper',duration:2.2},
- {id:'arms',name:'Kolları açma',icon:'🙆',category:'upper',duration:2.5},
- {id:'head',name:'Baş hareketi',icon:'🙂',category:'upper',duration:2.4}
-];
 
+// REAL SKELETAL ANIMATION PLAYER — clips are retargeted in the build pipeline.
+let mixer=null,motionClips=[],activeAction=null,activeMotion='',activeCategory='all',motionPlaying=false,motionSpeedValueNow=1;
 const motionList=document.getElementById('motionList');
 const motionStatus=document.getElementById('motionStatus');
 const motionPlay=document.getElementById('motionPlay');
@@ -373,242 +364,82 @@ const motionStop=document.getElementById('motionStop');
 const motionLoop=document.getElementById('motionLoop');
 const motionSpeed=document.getElementById('motionSpeed');
 const motionSpeedValue=document.getElementById('motionSpeedValue');
-
-let boneMap=new Map();
-let restPose=new Map();
-let activeMotion='idle';
-let activeCategory='all';
-let motionPlaying=false;
-let motionTime=0;
-let motionSpeedValueNow=1;
-let motionDuration=4;
-
-function collectRig(root){
- boneMap.clear();
- restPose.clear();
- root.traverse(obj=>{
-  if(obj.isBone){
-   boneMap.set(obj.name,obj);
-   restPose.set(obj.name,{
-    quaternion:obj.quaternion.clone(),
-    position:obj.position.clone()
-   });
-  }
- });
- console.info('Yeni hareket motoru: ',boneMap.size,'kemik bulundu.');
+const motionCount=document.querySelector('.motionCount');
+function motionCategory(name){
+ const n=name.toLowerCase();
+ if(/walk|run|jog|sprint|march|waddle|limp|sneak|crawl|climb|stair|slope|step|pivot|turn|side|hop|jump|hurdle|bounce|heel|tip/.test(n))return 'locomotion';
+ if(/idle|stand|halt|recover|balance/.test(n))return 'basic';
+ if(/wave|handshake|eat|drink|door|pickup|putdown|push|attack|defend|hit|dizzy|death|fall|prone|kneel|crouch|slip|roll/.test(n))return 'action';
+ return 'upper';
 }
-
-function resetRig(){
- for(const [name,bone] of boneMap){
-  const rest=restPose.get(name);
-  if(!rest)continue;
-  bone.quaternion.copy(rest.quaternion);
-  bone.position.copy(rest.position);
- }
+function motionIcon(name){
+ const n=name.toLowerCase();
+ if(/idle|stand/.test(n))return '🧍';
+ if(/walk|march/.test(n))return '🚶';
+ if(/run|jog|sprint/.test(n))return '🏃';
+ if(/jump|hop/.test(n))return '⬆️';
+ if(/sit|kneel|crouch/.test(n))return '🧎';
+ if(/wave/.test(n))return '👋';
+ if(/turn|pivot/.test(n))return '↪️';
+ if(/fall|slip|death/.test(n))return '🫨';
+ return '🎬';
 }
-
-function rotateBone(name,x=0,y=0,z=0){
- const bone=boneMap.get(name);
- const rest=restPose.get(name);
- if(!bone||!rest)return;
- const delta=new THREE.Quaternion().setFromEuler(
-  new THREE.Euler(x,y,z,'XYZ')
- );
- bone.quaternion.copy(rest.quaternion).multiply(delta);
+function motionLabel(name){return name.replace(/([a-z])([A-Z0-9])/g,'$1 $2').replace(/_/g,' ');}
+function updateMotionButtons(){motionPlay.textContent=motionPlaying?'Ⅱ Duraklat':'▶ Oynat';}
+function onMotionFinished(e){
+ if(e.action===activeAction&&!motionLoop.checked){motionPlaying=false;updateMotionButtons();motionStatus.textContent=motionLabel(activeMotion)+' tamamlandi';}
 }
-
-function moveRootY(amount){
- const bone=boneMap.get('root');
- const rest=restPose.get('root');
- if(bone&&rest)bone.position.y=rest.position.y+amount;
+function startMotion(name){
+ if(!mixer)return;
+ const clip=motionClips.find(c=>c.name===name);if(!clip)return;
+ const next=mixer.clipAction(clip);
+ if(activeAction&&activeAction!==next)activeAction.fadeOut(.22);
+ next.reset();next.enabled=true;next.paused=false;
+ next.setLoop(motionLoop.checked?THREE.LoopRepeat:THREE.LoopOnce,motionLoop.checked?Infinity:1);
+ next.clampWhenFinished=!motionLoop.checked;next.fadeIn(.22).play();
+ activeAction=next;activeMotion=clip.name;motionPlaying=true;
+ motionStatus.textContent=motionLabel(clip.name)+' oynatiliyor';renderMotionCards();updateMotionButtons();
 }
-
-function radians(degrees){return degrees*Math.PI/180}
-function smooth(t){return t*t*(3-2*t)}
-function wave(t){return Math.sin(t*Math.PI*2)}
-function clamp01(t){return THREE.MathUtils.clamp(t,0,1)}
-
-function applyMotion(id,t){
- resetRig();
- const s=wave(t);
- const c=Math.cos(t*Math.PI*2);
- const side=t*Math.PI*2;
- const set=(name,x=0,y=0,z=0)=>rotateBone(name,radians(x),radians(y),radians(z));
-
- if(id==='idle'){
-  set('spine01',2.2*s,0,1.0*s);
-  set('spine02',1.0*s,0,0.5*s);
-  set('neck01',-1.0*s,0,0);
-  set('head',1.5*Math.sin(t*Math.PI*4),1.5*c,0);
-  set('upperarm01.L',1.5*s,0,0);
-  set('upperarm01.R',1.5*s,0,0);
-  moveRootY(0.008*Math.sin(t*Math.PI*4));
- }
- else if(id==='walk'||id==='run'){
-  const fast=id==='run';
-  const stride=fast?34:22;
-  const arm=fast?30:18;
-  const knee=fast?48:28;
-  set('upperleg01.L',stride*s);
-  set('upperleg01.R',-stride*s);
-  set('upperleg02.L',stride*0.35*s);
-  set('upperleg02.R',-stride*0.35*s);
-  set('lowerleg01.L',Math.max(0,s)*knee);
-  set('lowerleg01.R',Math.max(0,-s)*knee);
-  set('lowerleg02.L',Math.max(0,-s)*12);
-  set('lowerleg02.R',Math.max(0,s)*12);
-  set('foot.L',-Math.max(0,s)*14);
-  set('foot.R',-Math.max(0,-s)*14);
-  set('upperarm01.L',-arm*s,0,-4);
-  set('upperarm01.R',arm*s,0,4);
-  set('lowerarm01.L',fast?-18: -10);
-  set('lowerarm01.R',fast?-18: -10);
-  set('spine01',fast?5*s:2*s,0,0);
-  set('spine02',2*s,0,0);
-  set('head',-2,0,0);
-  moveRootY((fast?0.035:0.012)*(0.5+0.5*Math.cos(side*2)));
- }
- else if(id==='sit'){
-  const k=smooth(clamp01(t/0.25));
-  const back=smooth(clamp01((t-0.12)/0.3));
-  set('upperleg01.L',55*k);
-  set('upperleg01.R',55*k);
-  set('upperleg02.L',12*k);
-  set('upperleg02.R',12*k);
-  set('lowerleg01.L',-85*k);
-  set('lowerleg01.R',-85*k);
-  set('spine01',-8*back);
-  set('spine02',-5*back);
-  set('upperarm01.L',-12*k,0,-8);
-  set('upperarm01.R',-12*k,0,8);
- }
- else if(id==='bend'){
-  const amount=Math.sin(Math.PI*clamp01(t));
-  set('spine05',-15*amount);
-  set('spine04',-18*amount);
-  set('spine03',-13*amount);
-  set('spine02',-8*amount);
-  set('neck01',12*amount);
-  set('head',8*amount);
-  set('upperarm01.L',-12*amount,0,-5);
-  set('upperarm01.R',-12*amount,0,5);
- }
- else if(id==='jump'){
-  const lift=Math.max(0,Math.sin(Math.PI*clamp01(t)));
-  set('upperleg01.L',-22*lift);
-  set('upperleg01.R',-22*lift);
-  set('lowerleg01.L',35*lift);
-  set('lowerleg01.R',35*lift);
-  set('upperarm01.L',-95*lift,0,-12*lift);
-  set('upperarm01.R',-95*lift,0,12*lift);
-  set('spine01',-8*lift);
-  moveRootY(0.28*lift);
- }
- else if(id==='wave'){
-  const w=Math.sin(t*Math.PI*8);
-  set('upperarm01.L',-25,0,-95);
-  set('upperarm02.L',-10,0,-18);
-  set('lowerarm01.L',-85);
-  set('lowerarm02.L',-10);
-  set('wrist.L',0,0,18*w);
-  set('head',0,0,4*w);
- }
- else if(id==='arms'){
-  const a=smooth(clamp01(t/0.3));
-  set('upperarm01.L',-12,0,-95*a);
-  set('upperarm01.R',-12,0,95*a);
-  set('upperarm02.L',0,0,-18*a);
-  set('upperarm02.R',0,0,18*a);
-  set('spine01',-3*a);
- }
- else if(id==='head'){
-  const nod=Math.sin(t*Math.PI*2);
-  const turn=Math.sin(t*Math.PI);
-  set('head',13*nod,18*turn,5*nod);
-  set('neck01',-4*nod,8*turn,0);
-  set('neck02',-3*nod,5*turn,0);
- }
-}
-
 function renderMotionCards(){
  motionList.innerHTML='';
- const items=motionDefinitions.filter(m=>activeCategory==='all'||m.category===activeCategory);
- for(const item of items){
-  const button=document.createElement('button');
-  button.className='motionCard'+(item.id===activeMotion?' active':'');
-  button.type='button';
-  button.innerHTML='<span class="motionIcon">'+item.icon+'</span><span class="motionName">'+item.name+'</span>';
-  button.addEventListener('click',()=>{
-   activeMotion=item.id;
-   motionDuration=item.duration;
-   motionTime=0;
-   motionPlaying=true;
-   renderMotionCards();
-   updateMotionButtons();
-   motionStatus.textContent=item.name+' hareketi oynatılıyor';
-   if(model)applyMotion(activeMotion,0);
-  });
-  motionList.appendChild(button);
+ const items=motionClips.filter(c=>activeCategory==='all'||motionCategory(c.name)===activeCategory);
+ if(motionCount)motionCount.textContent=motionClips.length+' HAREKET';
+ for(const clip of items){
+  const b=document.createElement('button');b.type='button';b.className='motionCard'+(clip.name===activeMotion?' active':'');
+  const i=document.createElement('span');i.className='motionIcon';i.textContent=motionIcon(clip.name);
+  const t=document.createElement('span');t.className='motionName';t.textContent=motionLabel(clip.name);
+  b.append(i,t);b.addEventListener('click',()=>startMotion(clip.name));motionList.appendChild(b);
  }
 }
-
-function updateMotionButtons(){
- motionPlay.textContent=motionPlaying?'Ⅱ Duraklat':'▶ Oynat';
-}
-
 document.getElementById('motionCategories').addEventListener('click',e=>{
- const button=e.target.closest('[data-category]');
- if(!button)return;
- activeCategory=button.dataset.category;
- document.querySelectorAll('.category').forEach(x=>x.classList.toggle('active',x===button));
- renderMotionCards();
+ const b=e.target.closest('[data-category]');if(!b)return;
+ activeCategory=b.dataset.category;document.querySelectorAll('.category').forEach(x=>x.classList.toggle('active',x===b));renderMotionCards();
 });
-
 motionPlay.addEventListener('click',()=>{
- if(!model){motionStatus.textContent='Önce model yüklenmeli';return}
- if(motionPlaying){
-  motionPlaying=false;
- }else{
-  if(motionTime>=motionDuration)motionTime=0;
-  motionPlaying=true;
- }
+ if(!mixer||!motionClips.length){motionStatus.textContent='Animasyonlar yuklenemedi.';return;}
+ if(activeAction&&motionPlaying){activeAction.paused=true;motionPlaying=false;motionStatus.textContent=motionLabel(activeMotion)+' duraklatildi';}
+ else if(activeAction&&activeAction.paused){activeAction.paused=false;motionPlaying=true;motionStatus.textContent=motionLabel(activeMotion)+' oynatiliyor';}
+ else startMotion(activeMotion||motionClips[0].name);
  updateMotionButtons();
 });
-
 motionStop.addEventListener('click',()=>{
- motionPlaying=false;
- motionTime=0;
- resetRig();
- updateMotionButtons();
- motionStatus.textContent='Başlangıç pozuna dönüldü';
+ if(mixer)mixer.stopAllAction();activeAction=null;motionPlaying=false;updateMotionButtons();motionStatus.textContent='Baslangic pozuna donuldu';renderMotionCards();
 });
-
+motionLoop.addEventListener('change',()=>{
+ if(activeAction){activeAction.setLoop(motionLoop.checked?THREE.LoopRepeat:THREE.LoopOnce,motionLoop.checked?Infinity:1);activeAction.clampWhenFinished=!motionLoop.checked;}
+});
 motionSpeed.addEventListener('input',()=>{
- motionSpeedValueNow=Number(motionSpeed.value);
- motionSpeedValue.textContent=motionSpeedValueNow.toFixed(2)+'x';
+ motionSpeedValueNow=Number(motionSpeed.value);if(mixer)mixer.timeScale=motionSpeedValueNow;motionSpeedValue.textContent=motionSpeedValueNow.toFixed(2)+'x';
 });
-
-renderMotionCards();
-updateMotionButtons();
-
+renderMotionCards();updateMotionButtons();
 const motionClock=new THREE.Clock();
 function animate(){
  requestAnimationFrame(animate);
- const delta=Math.min(motionClock.getDelta(),0.05);
- if(model&&motionPlaying){
-  motionTime+=delta*motionSpeedValueNow;
-  if(motionTime>=motionDuration){
-   if(motionLoop.checked)motionTime%=motionDuration;
-   else{
-    motionTime=motionDuration;
-    motionPlaying=false;
-    updateMotionButtons();
-   }
-  }
-  applyMotion(activeMotion,motionTime/motionDuration);
- }
+ const delta=Math.min(motionClock.getDelta(),.05);
+ if(mixer)mixer.update(delta);
  renderer.render(scene,camera);
 }
+
 resize();
 updateCamera();
 animate();

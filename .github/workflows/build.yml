@@ -21,6 +21,9 @@ jobs:
         with:
           gradle-version: '8.7'
 
+      - name: Retarget 83 skeletal animation clips
+        run: python3 tools/retarget_anims.py
+
       - name: Build debug APK
         run: gradle assembleDebug --no-daemon --stacktrace
 

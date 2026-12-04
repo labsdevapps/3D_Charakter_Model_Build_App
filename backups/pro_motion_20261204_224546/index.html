@@ -1,0 +1,618 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>3D Karakter Model Testi</title>
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;width:100%;height:100%;overflow:hidden;font-family:system-ui,sans-serif;background:#dce5ed;color:#182533}
+#app{height:100%;display:flex;flex-direction:column}
+header{padding:12px;display:flex;gap:8px;align-items:center;justify-content:space-between;background:#f7f9fb;border-bottom:1px solid #aebdca}
+h1{font-size:16px;margin:0}
+#view{position:relative;flex:1;min-height:0;overflow:hidden}
+canvas{display:block;width:100%;height:100%;touch-action:none}
+#panel{padding:12px;background:#f7f9fb;border-top:1px solid #aebdca}
+.choices{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+button{border:1px solid #34495e;border-radius:10px;background:white;color:#182533;padding:12px;font-size:14px;font-weight:700}
+button.active{background:#e65a28;color:white;border-color:#e65a28}
+#status{font-size:12px;margin-top:9px;min-height:18px;color:#405366}
+#save{margin-top:8px;width:100%;background:#263b50;color:white}
+#reset{padding:8px 12px}
+#loading{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:#dce5ed;z-index:5;text-align:center;padding:20px}
+#loading.error{color:#a11}
+
+#panel{padding:10px 12px max(10px,env(safe-area-inset-bottom));background:#f7f9fb;border-top:1px solid #aebdca;max-height:48vh;display:flex;flex-direction:column;gap:8px;overflow:hidden}
+.modelChoices{display:grid;grid-template-columns:1fr 1fr 1.3fr;gap:7px;flex-shrink:0}
+.modelChoices button{padding:9px 7px;font-size:13px}
+#save{background:#263b50;color:white;border-color:#263b50}
+#motionPanel{display:flex;flex-direction:column;min-height:0;gap:8px}
+.motionHeading{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.motionHeading strong{display:block;font-size:14px}
+.motionHeading small{display:block;color:#718096;font-size:11px;margin-top:2px}
+.motionCount{font-size:10px;font-weight:800;letter-spacing:.8px;color:#66788a;background:#e8edf2;padding:6px 8px;border-radius:20px}
+.motionCategories{display:flex;gap:7px;overflow-x:auto;flex-shrink:0;padding:1px 0 5px;scrollbar-width:thin}
+.category{white-space:nowrap;padding:7px 13px;border-radius:20px;border:1px solid #d5dee7;background:#fff;color:#46586a;font-size:12px}
+.category.active{background:#263b50;color:white;border-color:#263b50}
+.motionList{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;overflow-y:auto;overscroll-behavior:contain;min-height:72px;max-height:150px;padding:1px 2px 5px;scrollbar-width:thin}
+.motionCard{display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:5px;min-height:64px;padding:9px 8px;border:1px solid #dbe3ea;border-radius:11px;background:white;color:#263748;text-align:left}
+.motionCard .motionIcon{font-size:19px;line-height:1}
+.motionCard .motionName{font-size:11px;font-weight:750;line-height:1.2}
+.motionCard.active{border:2px solid #e65a28;background:#fff5f0;color:#9f3514;padding:8px 7px}
+.motionPlayer{border-top:1px solid #e0e6ec;padding-top:7px;flex-shrink:0}
+.playerButtons{display:flex;align-items:center;gap:7px}
+.playerButtons button{padding:8px 12px;font-size:12px}
+.primaryMotion{background:#263b50;color:white;border-color:#263b50;min-width:104px}
+.loopControl{display:flex;align-items:center;gap:5px;margin-left:auto;font-size:11px;color:#536579;white-space:nowrap}
+.loopControl input{accent-color:#263b50}
+.speedControl{display:flex;align-items:center;gap:9px;margin-top:7px;font-size:11px;color:#536579}
+.speedControl input{flex:1;min-width:40px;accent-color:#e65a28}
+.speedControl strong{width:42px;text-align:right;color:#263748}
+#status{font-size:10px;min-height:12px;margin:0;color:#718096}
+button:disabled{opacity:.55}
+@media(min-width:700px){
+ #panel{max-height:42vh;padding-left:18px;padding-right:18px}
+ .motionList{grid-template-columns:repeat(5,minmax(0,1fr));max-height:170px}
+ .motionCard{min-height:70px}
+}
+@media(max-height:650px){
+ #panel{max-height:43vh}
+ .motionList{max-height:95px}
+}
+
+</style>
+</head>
+<body>
+<div id="app">
+<header>
+<h1>3D Karakter Model Testi</h1>
+<button id="reset">Kamerayı sıfırla</button>
+</header>
+<div id="view">
+<div id="loading">Karakter modeli hazırlanıyor…</div>
+</div>
+<div id="panel">
+<div class="modelChoices">
+<button id="male">Erkek</button>
+<button id="female">Kadın</button>
+<button id="save">GLB dışa aktar</button>
+</div>
+
+<section id="motionPanel">
+<div class="motionHeading">
+<div>
+<strong>Hareket kütüphanesi</strong>
+<small id="motionStatus">Bir hareket seçin</small>
+</div>
+<span class="motionCount">09 HAREKET</span>
+</div>
+
+<div id="motionCategories" class="motionCategories">
+<button class="category active" data-category="all">Tümü</button>
+<button class="category" data-category="basic">Temel</button>
+<button class="category" data-category="locomotion">Yürüme</button>
+<button class="category" data-category="action">Aksiyon</button>
+<button class="category" data-category="upper">Üst vücut</button>
+</div>
+
+<div id="motionList" class="motionList"></div>
+
+<div class="motionPlayer">
+<div class="playerButtons">
+<button id="motionPlay" class="primaryMotion">▶ Oynat</button>
+<button id="motionStop">■ Durdur</button>
+<label class="loopControl"><input id="motionLoop" type="checkbox" checked> Döngü</label>
+</div>
+<div class="speedControl">
+<label for="motionSpeed">Hız</label>
+<input id="motionSpeed" type="range" min="0.25" max="2" step="0.25" value="1">
+<strong id="motionSpeedValue">1.00x</strong>
+</div>
+</div>
+</section>
+
+<div id="status">Model hazırlanıyor…</div>
+</div>
+</div>
+
+<script type="importmap">
+{
+ "imports":{
+  "three":"./lib/three.module.js",
+  "three/addons/":"./lib/"
+ }
+}
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+import {GLTFExporter} from 'three/addons/exporters/GLTFExporter.js';
+
+const view=document.getElementById('view');
+const loading=document.getElementById('loading');
+const status=document.getElementById('status');
+const maleBtn=document.getElementById('male');
+const femaleBtn=document.getElementById('female');
+
+const scene=new THREE.Scene();
+scene.background=new THREE.Color(0xdce5ed);
+
+const camera=new THREE.PerspectiveCamera(38,1,0.01,100);
+const renderer=new THREE.WebGLRenderer({antialias:true,alpha:false});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+renderer.outputColorSpace=THREE.SRGBColorSpace;
+renderer.toneMapping=THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure=1;
+view.appendChild(renderer.domElement);
+
+scene.add(new THREE.HemisphereLight(0xffffff,0x778899,2));
+
+const keyLight=new THREE.DirectionalLight(0xffffff,3);
+keyLight.position.set(4,8,5);
+keyLight.castShadow=true;
+scene.add(keyLight);
+
+const fillLight=new THREE.DirectionalLight(0xffffff,1.2);
+fillLight.position.set(-5,3,-4);
+scene.add(fillLight);
+
+const ground=new THREE.Mesh(
+ new THREE.PlaneGeometry(100,100),
+ new THREE.MeshStandardMaterial({color:0xc5d0da,roughness:0.95})
+);
+ground.rotation.x=-Math.PI/2;
+ground.position.y=-0.005;
+ground.receiveShadow=true;
+scene.add(ground);
+
+const grid=new THREE.GridHelper(10,20,0x8999a8,0xb7c2cc);
+grid.position.y=0.001;
+scene.add(grid);
+
+const player=new THREE.Group();
+scene.add(player);
+
+const loader=new GLTFLoader();
+const exporter=new GLTFExporter();
+
+let model=null;
+let currentType=null;
+let loadToken=0;
+let yaw=0.35;
+let pitch=0.08;
+let distance=4.5;
+let targetY=1;
+
+function setStatus(value){status.textContent=value}
+
+function resize(){
+ const w=view.clientWidth,h=view.clientHeight;
+ if(!w||!h)return;
+ renderer.setSize(w,h,false);
+ camera.aspect=w/h;
+ camera.updateProjectionMatrix();
+}
+window.addEventListener('resize',resize);
+
+function updateCamera(){
+ camera.position.set(
+  Math.sin(yaw)*Math.cos(pitch)*distance,
+  targetY+Math.sin(pitch)*distance,
+  Math.cos(yaw)*Math.cos(pitch)*distance
+ );
+ camera.lookAt(0,targetY,0);
+}
+
+function frameModel(root){
+ root.updateMatrixWorld(true);
+ const box=new THREE.Box3().setFromObject(root);
+ const size=new THREE.Vector3();
+ const center=new THREE.Vector3();
+ box.getSize(size);
+ box.getCenter(center);
+ root.position.x-=center.x;
+ root.position.z-=center.z;
+ root.position.y-=box.min.y;
+ const height=Math.max(size.y,0.1);
+ targetY=height*0.52;
+ distance=Math.max(height*2.5,2);
+ camera.near=Math.max(height/1000,0.001);
+ camera.far=height*100;
+ camera.updateProjectionMatrix();
+ updateCamera();
+}
+
+async function loadBody(type){
+ const token=++loadToken;
+ currentType=type;
+ maleBtn.classList.toggle('active',type==='male');
+ femaleBtn.classList.toggle('active',type==='female');
+ loading.style.display='flex';
+ loading.classList.remove('error');
+ loading.textContent=(type==='male'?'Erkek':'Kadın')+' modeli yükleniyor…';
+ setStatus('Model yükleniyor…');
+
+ if(model){
+  player.remove(model);
+  model=null;
+ }
+
+ try{
+  const gltf=await loader.loadAsync('./body_models/'+type+'.glb');
+  if(token!==loadToken)return;
+
+  model=gltf.scene;
+  model.traverse(obj=>{
+   if(obj.isMesh){
+    obj.castShadow=true;
+    obj.receiveShadow=true;
+    obj.frustumCulled=false;
+    if(obj.material){
+     const materials=Array.isArray(obj.material)?obj.material:[obj.material];
+     materials.forEach(mat=>{
+      mat.side=THREE.DoubleSide;
+      mat.needsUpdate=true;
+     });
+    }
+   }
+  });
+
+  player.add(model);
+  collectRig(model);
+  resetRig();
+  frameModel(model);
+  motionTime=0;
+  motionPlaying=false;
+  updateMotionButtons();
+  loading.style.display='none';
+  setStatus((type==='male'?'Erkek':'Kadın')+' modeli yüklendi.');
+ }catch(error){
+  if(token!==loadToken)return;
+  console.error(error);
+  loading.classList.add('error');
+  loading.textContent='Model yüklenemedi: '+error.message;
+  setStatus('Model yükleme hatası.');
+ }
+}
+
+maleBtn.addEventListener('click',()=>loadBody('male'));
+femaleBtn.addEventListener('click',()=>loadBody('female'));
+
+document.getElementById('reset').addEventListener('click',()=>{
+ yaw=0.35;
+ pitch=0.08;
+ if(model)frameModel(model);
+ updateCamera();
+});
+
+const canvas=renderer.domElement;
+const pointers=new Map();
+let pinchStart=0;
+let distanceStart=0;
+
+canvas.addEventListener('pointerdown',e=>{
+ canvas.setPointerCapture(e.pointerId);
+ pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
+ if(pointers.size===2){
+  const p=[...pointers.values()];
+  pinchStart=Math.hypot(p[0].x-p[1].x,p[0].y-p[1].y);
+  distanceStart=distance;
+ }
+});
+
+canvas.addEventListener('pointermove',e=>{
+ const p=pointers.get(e.pointerId);
+ if(!p)return;
+ if(pointers.size===1){
+  yaw-=(e.clientX-p.x)*0.007;
+  pitch=THREE.MathUtils.clamp(pitch+(e.clientY-p.y)*0.005,-0.2,1.1);
+ }else if(pointers.size===2){
+  const a=[...pointers.values()];
+  const d=Math.hypot(a[0].x-a[1].x,a[0].y-a[1].y);
+  if(pinchStart>0)distance=THREE.MathUtils.clamp(distanceStart*pinchStart/d,0.5,30);
+ }
+ p.x=e.clientX;
+ p.y=e.clientY;
+ updateCamera();
+});
+
+function pointerUp(e){pointers.delete(e.pointerId)}
+canvas.addEventListener('pointerup',pointerUp);
+canvas.addEventListener('pointercancel',pointerUp);
+canvas.addEventListener('wheel',e=>{
+ distance=THREE.MathUtils.clamp(distance+e.deltaY*0.004,0.5,30);
+ updateCamera();
+},{passive:true});
+
+document.getElementById('save').addEventListener('click',()=>{
+ if(!model){setStatus('Önce bir model seçin.');return}
+ const button=document.getElementById('save');
+ button.disabled=true;
+ button.textContent='Hazırlanıyor…';
+ exporter.parse(player,result=>{
+  const blob=new Blob([result],{type:'model/gltf-binary'});
+  const url=URL.createObjectURL(blob);
+  const a=document.createElement('a');
+  a.href=url;
+  a.download=(currentType||'character')+'.glb';
+  a.click();
+  setTimeout(()=>URL.revokeObjectURL(url),2000);
+  setStatus('GLB dışa aktarıldı.');
+  button.disabled=false;
+  button.textContent='GLB olarak kaydet';
+ },error=>{
+  console.error(error);
+  setStatus('Dışa aktarma hatası: '+error.message);
+  button.disabled=false;
+  button.textContent='GLB olarak kaydet';
+ },{binary:true});
+});
+
+
+// ============================================================
+// YENİ HAREKET MOTORU — 163 eklemli ortak erkek/kadın iskeleti
+// Her karede dinlenme pozu temel alınır; dönüşler delta olarak eklenir.
+// ============================================================
+const motionDefinitions = [
+ {id:'idle',name:'Doğal bekleme',icon:'🧍',category:'basic',duration:4},
+ {id:'walk',name:'Yürüme',icon:'🚶',category:'locomotion',duration:1.2},
+ {id:'run',name:'Koşma',icon:'🏃',category:'locomotion',duration:0.8},
+ {id:'sit',name:'Oturma',icon:'🪑',category:'action',duration:3},
+ {id:'bend',name:'Öne eğilme',icon:'🙇',category:'action',duration:2.5},
+ {id:'jump',name:'Zıplama',icon:'⬆️',category:'action',duration:1.1},
+ {id:'wave',name:'El sallama',icon:'👋',category:'upper',duration:2.2},
+ {id:'arms',name:'Kolları açma',icon:'🙆',category:'upper',duration:2.5},
+ {id:'head',name:'Baş hareketi',icon:'🙂',category:'upper',duration:2.4}
+];
+
+const motionList=document.getElementById('motionList');
+const motionStatus=document.getElementById('motionStatus');
+const motionPlay=document.getElementById('motionPlay');
+const motionStop=document.getElementById('motionStop');
+const motionLoop=document.getElementById('motionLoop');
+const motionSpeed=document.getElementById('motionSpeed');
+const motionSpeedValue=document.getElementById('motionSpeedValue');
+
+let boneMap=new Map();
+let restPose=new Map();
+let activeMotion='idle';
+let activeCategory='all';
+let motionPlaying=false;
+let motionTime=0;
+let motionSpeedValueNow=1;
+let motionDuration=4;
+
+function collectRig(root){
+ boneMap.clear();
+ restPose.clear();
+ root.traverse(obj=>{
+  if(obj.isBone){
+   boneMap.set(obj.name,obj);
+   restPose.set(obj.name,{
+    quaternion:obj.quaternion.clone(),
+    position:obj.position.clone()
+   });
+  }
+ });
+ console.info('Yeni hareket motoru: ',boneMap.size,'kemik bulundu.');
+}
+
+function resetRig(){
+ for(const [name,bone] of boneMap){
+  const rest=restPose.get(name);
+  if(!rest)continue;
+  bone.quaternion.copy(rest.quaternion);
+  bone.position.copy(rest.position);
+ }
+}
+
+function rotateBone(name,x=0,y=0,z=0){
+ const bone=boneMap.get(name);
+ const rest=restPose.get(name);
+ if(!bone||!rest)return;
+ const delta=new THREE.Quaternion().setFromEuler(
+  new THREE.Euler(x,y,z,'XYZ')
+ );
+ bone.quaternion.copy(rest.quaternion).multiply(delta);
+}
+
+function moveRootY(amount){
+ const bone=boneMap.get('root');
+ const rest=restPose.get('root');
+ if(bone&&rest)bone.position.y=rest.position.y+amount;
+}
+
+function radians(degrees){return degrees*Math.PI/180}
+function smooth(t){return t*t*(3-2*t)}
+function wave(t){return Math.sin(t*Math.PI*2)}
+function clamp01(t){return THREE.MathUtils.clamp(t,0,1)}
+
+function applyMotion(id,t){
+ resetRig();
+ const s=wave(t);
+ const c=Math.cos(t*Math.PI*2);
+ const side=t*Math.PI*2;
+ const set=(name,x=0,y=0,z=0)=>rotateBone(name,radians(x),radians(y),radians(z));
+
+ if(id==='idle'){
+  set('spine01',2.2*s,0,1.0*s);
+  set('spine02',1.0*s,0,0.5*s);
+  set('neck01',-1.0*s,0,0);
+  set('head',1.5*Math.sin(t*Math.PI*4),1.5*c,0);
+  set('upperarm01.L',1.5*s,0,0);
+  set('upperarm01.R',1.5*s,0,0);
+  moveRootY(0.008*Math.sin(t*Math.PI*4));
+ }
+ else if(id==='walk'||id==='run'){
+  const fast=id==='run';
+  const stride=fast?34:22;
+  const arm=fast?30:18;
+  const knee=fast?48:28;
+  set('upperleg01.L',stride*s);
+  set('upperleg01.R',-stride*s);
+  set('upperleg02.L',stride*0.35*s);
+  set('upperleg02.R',-stride*0.35*s);
+  set('lowerleg01.L',Math.max(0,s)*knee);
+  set('lowerleg01.R',Math.max(0,-s)*knee);
+  set('lowerleg02.L',Math.max(0,-s)*12);
+  set('lowerleg02.R',Math.max(0,s)*12);
+  set('foot.L',-Math.max(0,s)*14);
+  set('foot.R',-Math.max(0,-s)*14);
+  set('upperarm01.L',-arm*s,0,-4);
+  set('upperarm01.R',arm*s,0,4);
+  set('lowerarm01.L',fast?-18: -10);
+  set('lowerarm01.R',fast?-18: -10);
+  set('spine01',fast?5*s:2*s,0,0);
+  set('spine02',2*s,0,0);
+  set('head',-2,0,0);
+  moveRootY((fast?0.035:0.012)*(0.5+0.5*Math.cos(side*2)));
+ }
+ else if(id==='sit'){
+  const k=smooth(clamp01(t/0.25));
+  const back=smooth(clamp01((t-0.12)/0.3));
+  set('upperleg01.L',55*k);
+  set('upperleg01.R',55*k);
+  set('upperleg02.L',12*k);
+  set('upperleg02.R',12*k);
+  set('lowerleg01.L',-85*k);
+  set('lowerleg01.R',-85*k);
+  set('spine01',-8*back);
+  set('spine02',-5*back);
+  set('upperarm01.L',-12*k,0,-8);
+  set('upperarm01.R',-12*k,0,8);
+ }
+ else if(id==='bend'){
+  const amount=Math.sin(Math.PI*clamp01(t));
+  set('spine05',-15*amount);
+  set('spine04',-18*amount);
+  set('spine03',-13*amount);
+  set('spine02',-8*amount);
+  set('neck01',12*amount);
+  set('head',8*amount);
+  set('upperarm01.L',-12*amount,0,-5);
+  set('upperarm01.R',-12*amount,0,5);
+ }
+ else if(id==='jump'){
+  const lift=Math.max(0,Math.sin(Math.PI*clamp01(t)));
+  set('upperleg01.L',-22*lift);
+  set('upperleg01.R',-22*lift);
+  set('lowerleg01.L',35*lift);
+  set('lowerleg01.R',35*lift);
+  set('upperarm01.L',-95*lift,0,-12*lift);
+  set('upperarm01.R',-95*lift,0,12*lift);
+  set('spine01',-8*lift);
+  moveRootY(0.28*lift);
+ }
+ else if(id==='wave'){
+  const w=Math.sin(t*Math.PI*8);
+  set('upperarm01.L',-25,0,-95);
+  set('upperarm02.L',-10,0,-18);
+  set('lowerarm01.L',-85);
+  set('lowerarm02.L',-10);
+  set('wrist.L',0,0,18*w);
+  set('head',0,0,4*w);
+ }
+ else if(id==='arms'){
+  const a=smooth(clamp01(t/0.3));
+  set('upperarm01.L',-12,0,-95*a);
+  set('upperarm01.R',-12,0,95*a);
+  set('upperarm02.L',0,0,-18*a);
+  set('upperarm02.R',0,0,18*a);
+  set('spine01',-3*a);
+ }
+ else if(id==='head'){
+  const nod=Math.sin(t*Math.PI*2);
+  const turn=Math.sin(t*Math.PI);
+  set('head',13*nod,18*turn,5*nod);
+  set('neck01',-4*nod,8*turn,0);
+  set('neck02',-3*nod,5*turn,0);
+ }
+}
+
+function renderMotionCards(){
+ motionList.innerHTML='';
+ const items=motionDefinitions.filter(m=>activeCategory==='all'||m.category===activeCategory);
+ for(const item of items){
+  const button=document.createElement('button');
+  button.className='motionCard'+(item.id===activeMotion?' active':'');
+  button.type='button';
+  button.innerHTML='<span class="motionIcon">'+item.icon+'</span><span class="motionName">'+item.name+'</span>';
+  button.addEventListener('click',()=>{
+   activeMotion=item.id;
+   motionDuration=item.duration;
+   motionTime=0;
+   motionPlaying=true;
+   renderMotionCards();
+   updateMotionButtons();
+   motionStatus.textContent=item.name+' hareketi oynatılıyor';
+   if(model)applyMotion(activeMotion,0);
+  });
+  motionList.appendChild(button);
+ }
+}
+
+function updateMotionButtons(){
+ motionPlay.textContent=motionPlaying?'Ⅱ Duraklat':'▶ Oynat';
+}
+
+document.getElementById('motionCategories').addEventListener('click',e=>{
+ const button=e.target.closest('[data-category]');
+ if(!button)return;
+ activeCategory=button.dataset.category;
+ document.querySelectorAll('.category').forEach(x=>x.classList.toggle('active',x===button));
+ renderMotionCards();
+});
+
+motionPlay.addEventListener('click',()=>{
+ if(!model){motionStatus.textContent='Önce model yüklenmeli';return}
+ if(motionPlaying){
+  motionPlaying=false;
+ }else{
+  if(motionTime>=motionDuration)motionTime=0;
+  motionPlaying=true;
+ }
+ updateMotionButtons();
+});
+
+motionStop.addEventListener('click',()=>{
+ motionPlaying=false;
+ motionTime=0;
+ resetRig();
+ updateMotionButtons();
+ motionStatus.textContent='Başlangıç pozuna dönüldü';
+});
+
+motionSpeed.addEventListener('input',()=>{
+ motionSpeedValueNow=Number(motionSpeed.value);
+ motionSpeedValue.textContent=motionSpeedValueNow.toFixed(2)+'x';
+});
+
+renderMotionCards();
+updateMotionButtons();
+
+const motionClock=new THREE.Clock();
+function animate(){
+ requestAnimationFrame(animate);
+ const delta=Math.min(motionClock.getDelta(),0.05);
+ if(model&&motionPlaying){
+  motionTime+=delta*motionSpeedValueNow;
+  if(motionTime>=motionDuration){
+   if(motionLoop.checked)motionTime%=motionDuration;
+   else{
+    motionTime=motionDuration;
+    motionPlaying=false;
+    updateMotionButtons();
+   }
+  }
+  applyMotion(activeMotion,motionTime/motionDuration);
+ }
+ renderer.render(scene,camera);
+}
+resize();
+updateCamera();
+animate();
+loadBody('male');
+</script>
+</body>
+</html>
