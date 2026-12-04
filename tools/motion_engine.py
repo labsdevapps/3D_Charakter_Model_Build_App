@@ -41,7 +41,7 @@ def perp(v, d):
 
 FOOT_PTS = [(0, -0.066, -0.060), (0, -0.066, 0.120), (0, -0.068, 0.175), (0, 0.02, 0.07), (0, 0.04, -0.01)]
 
-MOVING = ["root", "spine05", "spine04", "spine03", "spine02", "spine01", "neck01", "neck02", "neck03", "head",
+MOVING = ["root", "spine05", "spine04", "spine03", "spine02", "spine01", "neck01", "neck02", "neck03", "head", "jaw",
           "upperarm01.L", "lowerarm01.L", "wrist.L", "upperarm01.R", "lowerarm01.R", "wrist.R",
           "upperleg01.L", "lowerleg01.L", "foot.L", "upperleg01.R", "lowerleg01.R", "foot.R"]
 SPINE = ["spine05", "spine04", "spine03", "spine02", "spine01"]
@@ -178,6 +178,8 @@ def pose(rig, sp):
     for nm, w in zip(NECK, NECK_W):
         hier(nm, euler(nn[0] * w, nn[1] * w, nn[2] * w))
     hier("head", euler(*sp["hd"]))
+    if sp.get("jw"):
+        hier("jaw", RX(sp["jw"]))
     W, P = rig.solve(loc, wt, rootpos)
 
     yaw_pole = sp["pl"][1]

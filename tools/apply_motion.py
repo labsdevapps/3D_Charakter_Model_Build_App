@@ -87,8 +87,9 @@ def add_clip(j, b, rig, cname, times, frames):
     samps.append({"input": tacc, "output": add(j, b, pos, "VEC3"), "interpolation": "LINEAR"})
     chans.append({"sampler": len(samps) - 1, "target": {"node": rig.root, "path": "translation"}})
     names = [a["name"] for a in j["animations"]]
-    if cname not in names: raise SystemExit("Klip bulunamadi: " + cname)
-    j["animations"][names.index(cname)] = {"name": cname, "channels": chans, "samplers": samps}
+    clip = {"name": cname, "channels": chans, "samplers": samps}
+    if cname in names: j["animations"][names.index(cname)] = clip
+    else: j["animations"].append(clip)   # yeni klip (kaynakta yok)
 
 
 def main():

@@ -228,6 +228,30 @@ def clip_defs(rig):
         sp["fL"][3] += 3 * math.sin(w * 2)
     D["Balance"] = (4.0, [(0, bal), (1, bal)], (), bal_post)
 
+    # ---- Talk: konuşma (6 sn, döngü): çene hareketi, kafa vurguları, iki elle jestler
+    PH = [(0.03, 0.22), (0.27, 0.45), (0.52, 0.62), (0.68, 0.90)]
+    def env(u):
+        return max(sstep((u - a) / 0.015) * (1 - sstep((u - b) / 0.015)) for a, b in PH)
+    t_rest = both(rL=[-0.12, -0.28, 0.28, 0.0, 0.3, -1.0, 0.0], rR=[0.12, -0.28, 0.28, 0.0, -0.3, -1.0, 0.0],
+                  sp=[3, 0, 0], hd=[0, 0, 0])
+    def talk_post(sp, t, u, T):
+        e_ = env(u); w = TAU * u
+        syl = 0.5 + 0.5 * math.sin(TAU * 27 * u)                 # ~4.5 hece/sn
+        amp = 0.55 + 0.45 * math.sin(TAU * 5 * u + 1.0)            # hece şiddeti değişir
+        sp["jw"] = 3.0 * e_ + 11.0 * e_ * syl * amp                # çene açıklığı (derece)
+        sp["hd"][0] += e_ * (3.0 * math.sin(TAU * 9 * u) - 1.0)    # vurgularda baş sallama
+        sp["hd"][1] += 5 * math.sin(w) * (0.4 + e_)
+        sp["nk"][1] += 3 * math.sin(w + 0.7)
+        sp["sp"][1] += 2.5 * math.sin(w + 1.3)
+        sp["sp"][0] += 0.8 * math.sin(TAU * 1.0 * u)
+        sp["c"][0] += 0.010 * math.sin(w); sp["pl"][2] += 1.0 * math.sin(w)
+        g1 = e_ * (0.5 + 0.5 * math.sin(TAU * 4 * u))              # sağ el vurgusu
+        g2 = e_ * (0.5 + 0.5 * math.sin(TAU * 4 * u + 2.4))        # sol el (kaymış)
+        sp["rR"][1] += 0.16 * g1; sp["rR"][2] += 0.06 * g1; sp["rR"][0] += -0.03 * g1; sp["rR"][3] += 40 * g1
+        sp["rL"][1] += 0.12 * g2; sp["rL"][2] += 0.05 * g2; sp["rL"][0] += 0.03 * g2; sp["rL"][3] -= 40 * g2
+        sp["rR"][1] += 0.01 * math.sin(w * 2); sp["rL"][1] += 0.01 * math.sin(w * 2 + 1)
+    D["Talk"] = (6.0, [(0, t_rest), (1, t_rest)], ("L", "R"), talk_post)
+
     return D
 
 
