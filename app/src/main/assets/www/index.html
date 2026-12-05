@@ -406,6 +406,8 @@ async function loadBody(type){
   info.textContent=(type==='male'?'Erkek':'Kadın')+' model, '+clips.length+' hareket';
   const idle=clips.find(c=>c.name==='Idle')||clips[0];
   if(idle)startMotion(idle.name);else syncPlayer();
+  if(mixer&&activeAction){activeAction.stopFading();activeAction.setEffectiveWeight(1);mixer.update(0)}
+  buildHairRoot();applyChar();
  }catch(error){
   if(token!==loadToken)return;
   console.error(error);
@@ -740,7 +742,7 @@ function groupOf(name){
  return 0;
 }
 function prepareBody(){
- bodyMeshes=[];skinTexApplied=null;headBox=new THREE.Box3();
+ bodyMeshes=[];skinTexApplied=null;headBox=new THREE.Box3();const inHead=new Set();if(bones.head)bones.head.traverse(o=>{if(o.isBone)inHead.add(o)});
  model.updateMatrixWorld(true);
  const v=new THREE.Vector3();
  const pv=new THREE.Vector3();if(bones['pelvisL'])bones['pelvisL'].getWorldPosition(pv);
@@ -749,7 +751,7 @@ function prepareBody(){
   if(!o.isSkinnedMesh)return;
   const g=o.geometry,si=g.attributes.skinIndex,sw=g.attributes.skinWeight,pos=g.attributes.position;
   if(!si||!sw)return;
-  const bn=o.skeleton.bones,headStart=bn.findIndex(b=>b.name==='head'),n=pos.count;
+  const bn=o.skeleton.bones,n=pos.count;
   const grp=new Uint8Array(n);
   for(let i=0;i<n;i++){
    let best=0,bw=-1;
@@ -757,7 +759,7 @@ function prepareBody(){
    const bone=bn[best];
    grp[i]=bone?groupOf(bone.name):0;
    if(grp[i]===1&&/^spine/.test(bone.name)){v.fromBufferAttribute(pos,i).applyMatrix4(o.matrixWorld);if(v.y<waistY)grp[i]=2}
-   if(bone&&best>=headStart&&headStart>=0){v.fromBufferAttribute(pos,i).applyMatrix4(o.matrixWorld);headBox.expandByPoint(v)}
+   if(bone&&inHead.has(bone)){v.fromBufferAttribute(pos,i).applyMatrix4(o.matrixWorld);headBox.expandByPoint(v)}
   }
   /* Gözler: göz akı / iris / gözbebeği bölgelerini geometriden ayır */
   let eyeN=0;for(let i=0;i<n;i++)if(grp[i]===4)eyeN++;
@@ -804,10 +806,32 @@ function renderHairButtons(){
   const b=document.createElement('button');b.type='button';b.dataset.s=k;b.textContent=label;hairStylesEl.appendChild(b);
  }
 }
+/* Kafa kutusunu o anki (animasyonlu) pozdan, skinning sonrası köşelerden hesaplar */
+function refreshHeadBox(){
+ headBox=new THREE.Box3();
+ const inHead=new Set();if(bones.head)bones.head.traverse(o=>{if(o.isBone)inHead.add(o)});
+ model.updateMatrixWorld(true);
+ const v=new THREE.Vector3();
+ for(const o of bodyMeshes){
+  if(!o.isSkinnedMesh||!o.skeleton)continue;
+  o.skeleton.update();
+  const si=o.geometry.attributes.skinIndex,sw=o.geometry.attributes.skinWeight,pos=o.geometry.attributes.position;
+  if(!si||!sw)continue;
+  const bn=o.skeleton.bones;
+  for(let i=0;i<pos.count;i++){
+   let best=0,bw=-1;for(let k=0;k<4;k++){const w=sw.getComponent(i,k);if(w>bw){bw=w;best=si.getComponent(i,k)}}
+   if(!inHead.has(bn[best]))continue;
+   v.fromBufferAttribute(pos,i);o.applyBoneTransform(i,v);v.applyMatrix4(o.matrixWorld);headBox.expandByPoint(v);
+  }
+ }
+}
 function buildHairRoot(){
+ if(hairRoot&&hairRoot.parent)hairRoot.parent.remove(hairRoot);
  hairRoot=null;hairStyleNow='';
  const head=bones.head;
- if(!head||!headBox||headBox.isEmpty())return;
+ if(!head||!bodyMeshes.length)return;
+ refreshHeadBox();
+ if(headBox.isEmpty())return;
  player.scale.setScalar(1);model.updateMatrixWorld(true);
  const c=headBox.getCenter(new THREE.Vector3()),sz=headBox.getSize(new THREE.Vector3());
  const wp=new THREE.Vector3(),wq=new THREE.Quaternion(),ws=new THREE.Vector3();
@@ -823,14 +847,16 @@ function ell(rx,ry,rz,px,py,pz,theta,tilt){
  const m=new THREE.Mesh(new THREE.SphereGeometry(1,28,18,0,Math.PI*2,0,theta||Math.PI),hairMat);
  m.scale.set(rx,ry,rz);m.position.set(px,py,pz);m.rotation.x=tilt||0;m.frustumCulled=false;return m;
 }
-/* Kıvırcık: kafa etrafına deterministik dağılmış küçük kıvrımlar */
+/* Kıvırcık: kafa kapağının üstüne, alın/kaş hizasını boş bırakarak dağılmış kıvrımlar */
 function curlBlobs(a,b,d){
- const out=[],N=60,ga=Math.PI*(3-Math.sqrt(5));
+ const out=[],N=110,ga=Math.PI*(3-Math.sqrt(5));
  let seed=7;const rnd=()=>{seed=(seed*16807)%2147483647;return seed/2147483647};
  for(let i=0;i<N;i++){
-  const cy=1-((i+0.5)/N)*1.3, sy=Math.sqrt(Math.max(0,1-cy*cy)), phi=i*ga;
-  const j=0.94+rnd()*0.12, r=a*(0.2+rnd()*0.06);
-  out.push(ell(r,r,r,Math.cos(phi)*sy*a*1.12*j,cy*b*1.05*j+b*0.14,Math.sin(phi)*sy*d*1.1*j-d*0.04,0));
+  const cy=0.96-((i+0.5)/N)*0.96, sy=Math.sqrt(Math.max(0,1-cy*cy)), phi=i*ga;
+  const x=Math.cos(phi)*sy, z=Math.sin(phi)*sy;
+  if(z>0.45&&cy<0.45)continue;
+  const j=0.96+rnd()*0.08, r=a*(0.22+rnd()*0.05);
+  out.push(ell(r,r,r,x*a*1.1*j,cy*b*1.02*j+b*0.1,z*d*1.08*j-d*0.04,0));
  }
  return out;
 }
@@ -851,7 +877,7 @@ function rebuildHair(){
   case 'undercut': add(cap(1.5,1.0,0.16,0.02,-0.25)); add(ell(a*0.9,b*0.5,d*0.85,0,b*0.98,-d*0.02,0,-0.12)); add(ell(a*0.7,b*0.3,d*0.42,0,b*0.9,d*0.4,0,-0.5)); break;
   case 'mohawk': add(ell(a*0.2,b*0.3,d*1.15,0,b*0.95,-d*0.05,0,-0.04)); add(ell(a*0.18,b*0.22,d*0.45,0,b*0.82,d*0.5,0,-0.3)); break;
   case 'long': add(cap(1.42)); add(ell(a*1.0,b*1.1,d*0.6,0,-b*0.8,-d*0.85,0,0.05)); break;
-  case 'bob': add(cap(1.7)); add(ell(a*0.42,b*0.85,d*0.85,a*0.9,-b*0.5,-d*0.12,0)); add(ell(a*0.42,b*0.85,d*0.85,-a*0.9,-b*0.5,-d*0.12,0)); add(ell(a*0.98,b*0.85,d*0.55,0,-b*0.55,-d*0.88,0)); break;
+  case 'bob': add(cap(1.7)); add(ell(a*0.36,b*0.72,d*0.8,a*0.84,-b*0.42,-d*0.1,0)); add(ell(a*0.36,b*0.72,d*0.8,-a*0.84,-b*0.42,-d*0.1,0)); add(ell(a*0.9,b*0.8,d*0.5,0,-b*0.5,-d*0.85,0)); break;
   case 'ponytail': add(cap(1.7)); add(ell(a*0.16,a*0.16,a*0.16,0,b*0.5,-d*1.08,0)); add(ell(a*0.3,b*1.25,a*0.28,0,-b*0.65,-d*1.22,0,0.28)); break;
   case 'bun': add(cap(1.66)); add(ell(a*0.52,a*0.5,a*0.52,0,b*0.72,-d*1.0,0)); break;
   case 'braid': add(cap(1.66)); for(let i=0;i<9;i++){const t=i/8,r=a*(0.34-0.1*t);add(ell(r,r*1.15,r*0.95,(i%2?1:-1)*a*0.07*(1-t*0.4),b*(0.3-2.2*t),-d*(1.02+0.18*Math.sin(t*Math.PI)),0))} break;
