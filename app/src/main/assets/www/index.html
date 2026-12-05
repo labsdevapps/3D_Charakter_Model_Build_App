@@ -883,10 +883,12 @@ function buildHairShells(mode){
   const g=src.geometry,P=g.attributes.position,N=g.attributes.normal,SI=g.attributes.skinIndex,SW=g.attributes.skinWeight;
   if(!P||!N||!SI||!SW)continue;
   const bn=src.skeleton.bones,n=P.count;
-  const isHead=new Uint8Array(n);
+  const isHead=new Uint8Array(n),isNeck=new Uint8Array(n);
   for(let i=0;i<n;i++){
    let best=0,bw=-1;for(let k=0;k<4;k++){const w=SW.getComponent(i,k);if(w>bw){bw=w;best=SI.getComponent(i,k)}}
-   if(inHead.has(bn[best]))isHead[i]=1;
+   const bone=bn[best];
+   if(inHead.has(bone))isHead[i]=1;
+   else if(bone&&/^neck/i.test(bone.name))isNeck[i]=1;
   }
   /* kafa ölçüsü: bind pozundaki kafa köşeleri */
   let mnX=1e9,mnY=1e9,mnZ=1e9,mxX=-1e9,mxY=-1e9,mxZ=-1e9,cnt=0;
@@ -899,14 +901,24 @@ function buildHairShells(mode){
   const H=mxY-mnY,cx=(mnX+mxX)/2,cy=(mnY+mxY)/2,cz=(mnZ+mxZ)/2,hx=Math.max((mxX-mnX)/2,1e-6),hz=Math.max((mxZ-mnZ)/2,1e-6);
   const thick=mode==='curl'?H*0.045:(mode==='long'?H*0.034:H*0.03);
   const keepV=i=>{
-   if(!isHead[i])return false;
    const x=P.getX(i),y=P.getY(i),z=P.getZ(i);
    const ux=(x-cx)/hx,uz=(z-cz)/hz,u=(y-mnY)/H;
+   /* ense: boyun köşeleri, arka tarafta */
+   if(isNeck[i]){
+    if(mode==='long')return uz<-0.3&&Math.abs(ux)<0.85&&u>-1.2;
+    return uz<-0.35&&Math.abs(ux)<0.8&&u>-0.35&&u<0.3;
+   }
+   if(!isHead[i])return false;
+   /* kulak deliği: kulağın kendisi açık kalır */
+   if(Math.abs(ux)>0.45&&Math.abs(uz)<0.3&&u>0.3&&u<0.66)return false;
    const hl=0.60+0.06*uz-0.05*Math.abs(ux);
    if(u>=hl)return true;
+   /* favori: kulağın önünde, yan şerit */
+   if(Math.abs(ux)>0.55&&uz>0.3&&uz<0.55&&u>=0.3)return true;
    if(mode==='long')return uz<-0.15&&u>=0.18;
    if(mode==='bob')return u>=0.40&&uz<0.55;
-   return false;
+   /* kısa stillerde de arka taraf (ense üstü) saçla kapanır */
+   return uz<-0.2&&u>=0.3;
   };
   /* normallerin dışa baktığını kafa merkezine göre doğrula */
   let dotSum=0;
