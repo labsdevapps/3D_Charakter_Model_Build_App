@@ -967,7 +967,7 @@ function buildHairShells(mode){
   const sm=new THREE.Mesh(geo,hairMat);
   sm.position.copy(src.position);sm.quaternion.copy(src.quaternion);sm.scale.copy(src.scale);
   sm.frustumCulled=false;
-  sm.userData={src,offs,srcIdx:Int32Array.from(srcIdx)};
+  shellData.set(sm,{src,offs,srcIdx:Int32Array.from(srcIdx)});
   src.parent.add(sm);
   hairShells.push(sm);
  }
@@ -977,7 +977,7 @@ const _hairV=new THREE.Vector3();
 function updateHairShells(){
  if(!hairShells.length)return;
  for(const sm of hairShells){
-  const {src,offs,srcIdx}=sm.userData;
+  const {src,offs,srcIdx}=shellData.get(sm);
   if(!src||!src.skeleton)continue;
   src.skeleton.update();
   const pa=sm.geometry.attributes.position,m=srcIdx.length;
@@ -1121,6 +1121,7 @@ const SLOT_MAT={
  shoes:new THREE.MeshStandardMaterial({color:0xf2f2f2,roughness:0.6,side:THREE.DoubleSide})
 };
 const SLOTS=['top','bottom','under','shoes'];
+const shellData=new WeakMap();
 const slotShells={top:[],bottom:[],under:[],shoes:[]},slotKey={top:'',bottom:'',under:'',shoes:''};
 function clearSlot(slot){
  slotShells[slot].forEach(m=>{if(m.parent)m.parent.remove(m);m.geometry.dispose()});
@@ -1211,15 +1212,16 @@ function buildSlot(slot,style){
   const sm=new THREE.Mesh(geo,SLOT_MAT[slot]);
   sm.position.copy(src.position);sm.quaternion.copy(src.quaternion);sm.scale.copy(src.scale);
   sm.frustumCulled=false;
-  sm.userData={src,offs,srcIdx:Int32Array.from(srcIdx)};
+  shellData.set(sm,{src,offs,srcIdx:Int32Array.from(srcIdx)});
   src.parent.add(sm);
   slotShells[slot].push(sm);
  }
 }
 const _garmV=new THREE.Vector3();
+
 function updateGarmentShells(){
  for(const slot of SLOTS)for(const sm of slotShells[slot]){
-  const {src,offs,srcIdx}=sm.userData;
+  const {src,offs,srcIdx}=shellData.get(sm);
   if(!src||!src.skeleton)continue;
   src.skeleton.update();
   const pa=sm.geometry.attributes.position,m=srcIdx.length;
