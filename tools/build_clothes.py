@@ -17,7 +17,8 @@ Yöntem
 3. Gövdenin içinde kalan köşeler yüzeyin dışına itilir, ofset z_depth sırasına göre biraz artar
    (ceket pantolonun, pantolon iç çamaşırının üstünde kalsın diye).
 4. Kemik ağırlıkları en yakın 4 gövde köşesinden alınır; böylece kıyafet animasyonla hareket eder.
-Çıktı dosyası (little endian): float32 pos[n*3], uint8 joint[n*4], uint8 weight[n*4], uint32 idx[m*3]
+Çıktı dosyası (little endian): float32 pos[n*3], uint8 joint[n*4], uint8 weight[n*4], uint32 idx[m*3], uint32 hide[h]
+(h: gizlenecek gövde köşeleri)
 Köşe sayısı n ve üçgen sayısı m manifest.json içindedir; joint değerleri manifestteki
 "bones" listesinin sırasıdır.
 """
@@ -140,18 +141,86 @@ def vertex_adjacency(n, faces):
     return sp.diags(1 / deg) @ A
 
 
+def nbr_max(x, faces):
+    out = x.copy()
+    for a, b in ((0, 1), (1, 2), (2, 0)):
+        np.maximum.at(out, faces[:, a], x[faces[:, b]])
+        np.maximum.at(out, faces[:, b], x[faces[:, a]])
+    return out
+
+
+def rotmat(rv):
+    th = np.linalg.norm(rv)
+    if th < 1e-9:
+        return np.eye(3)
+    k = rv / th
+    K = np.array([[0, -k[2], k[1]], [k[2], 0, -k[0]], [-k[1], k[0], 0]])
+    return np.eye(3) + np.sin(th) * K + (1 - np.cos(th)) * K @ K
+
+
+def repose_arms(w, body):
+    """MakeHuman'ın kol duruşu modelin A-pozundan farklı. Her kol için omuz eksenli bir dönüş bulunur
+    (kıyafetin kol köşelerinden gövde koluna olan uzaklık en az olacak şekilde) ve omuzdan itibaren
+    yumuşak ağırlıkla uygulanır."""
+    from scipy.optimize import least_squares
+    names = np.array(body['bones'])
+    dom = body['J'][np.arange(len(body['J'])), body['W'].argmax(1)]
+    isup = np.array([n.startswith('upperarm') for n in names[dom]])
+    isarm = np.array([n.startswith(('upperarm', 'lowerarm')) for n in names[dom]])
+    out = w.copy()
+    for sgn in (1, -1):
+        side = isarm & (sgn * body['pos'][:, 0] > 0)
+        up = isup & (sgn * body['pos'][:, 0] > 0)
+        top = body['pos'][up][np.argsort(-body['pos'][up][:, 1])[:30]].mean(0)
+        pivot = top + np.array([-sgn * 0.02, -0.02, 0])
+        tree = cKDTree(body['pos'][side])
+        sel = (sgn * w[:, 0] > sgn * pivot[0] * sgn + 0.07) & (w[:, 1] > 0.85)
+        if sel.sum() < 30:
+            continue
+        pts = w[sel]
+        ax = pts.mean(0) - pivot
+        ax /= np.linalg.norm(ax)
+        s_all = (w - pivot) @ ax
+        lat = np.linalg.norm((w - pivot) - np.outer(s_all, ax), axis=1)
+        tw = np.clip((s_all - 0.0) / 0.06, 0, 1) * (lat < 0.14) * (sgn * w[:, 0] > 0.08)
+        tw = tw * (w[:, 1] > 0.8)
+
+        def apply(rv, t):
+            R = rotmat(rv)
+            return pivot + (R @ (w[sel] - pivot).T).T
+
+        def res(rv):
+            q = apply(rv, 1)
+            d, _ = tree.query(q)
+            return d
+        r = least_squares(res, np.zeros(3), loss='soft_l1', f_scale=0.03)
+        rv = r.x
+        if np.linalg.norm(rv) > 0.9:       # makul olmayan dönüşü reddet
+            continue
+        idx = np.nonzero(tw > 0)[0]
+        for i in idx:
+            R = rotmat(rv * tw[i])
+            out[i] = pivot + R @ (w[i] - pivot)
+    return out
+
+
 def fit(v, faces, body, ref_f, ref_m, is_male, gap):
     """MakeHuman koordinatlarından hedef gövdeye oturtur."""
     w = v * SCALE + OFFSET
+    w = repose_arms(w, ref_f)
+    M = vertex_adjacency(len(w), faces)
     if is_male:
         t = cKDTree(ref_f['pos'])
-        d, ii = t.query(w, k=8)
-        wt = 1.0 / (d + 0.01) ** 2
+        d, ii = t.query(w, k=24)
+        wt = 1.0 / (d + 0.02) ** 2
         wt /= wt.sum(1, keepdims=True)
         delta = ref_m['pos'] - ref_f['pos']
-        w = w + (delta[ii] * wt[..., None]).sum(1)
+        dl = (delta[ii] * wt[..., None]).sum(1)
+        for _ in range(12):          # sivri çıkıntıları yumuşat
+            dl = 0.4 * dl + 0.6 * (M @ dl)
+        w = w + dl
+        w = repose_arms(w, ref_m)      # erkek kol duruşuna ince ayar
     tree = cKDTree(body['pos'])
-    M = vertex_adjacency(len(w), faces)
     for it in range(6):
         d, i = tree.query(w)
         n = body['nor'][i]
@@ -159,6 +228,8 @@ def fit(v, faces, body, ref_f, ref_m, is_male, gap):
         push = np.clip(gap - sd, 0, None)
         # çok uzaktaki (dışarıdaki) köşeleri itme
         push[d > 0.15] = 0
+        push = np.maximum(push, 0.8 * nbr_max(push, faces))
+        push = np.maximum(push, 0.8 * nbr_max(push, faces))
         disp = n * push[:, None]
         # yumuşat: komşularla ortalama (son sert geçiş yine de içeride kalanı düzeltir)
         disp = 0.5 * disp + 0.5 * (M @ disp)
@@ -171,6 +242,24 @@ def fit(v, faces, body, ref_f, ref_m, is_male, gap):
     push[d > 0.15] = 0
     w = w + n * push[:, None]
     return w
+
+
+def covered(w, faces, body, R=0.012):
+    """Kıyafetin altında kalan gövde köşeleri (MakeHuman delete_verts benzeri).
+    Kıyafet yüzeyi yoğun örneklenir; R içindeki gövde köşeleri örtülü sayılır, bir halka aşındırılır."""
+    t = w[faces]
+    pts = [w, t.mean(1), (t[:, 0] + t[:, 1]) / 2, (t[:, 1] + t[:, 2]) / 2, (t[:, 2] + t[:, 0]) / 2,
+           (2 * t[:, 0] + t[:, 1] + t[:, 2]) / 4, (t[:, 0] + 2 * t[:, 1] + t[:, 2]) / 4, (t[:, 0] + t[:, 1] + 2 * t[:, 2]) / 4]
+    tree = cKDTree(np.concatenate(pts))
+    d, _ = tree.query(body['pos'])
+    cov = d < R
+    # aşındır: tüm komşuları da örtülü olan köşe gizlenir
+    f = body['idx']
+    bad = np.zeros(len(cov), bool)
+    for a, b in ((0, 1), (1, 2), (2, 0)):
+        bad[f[:, a][~cov[f[:, b]]]] = True
+        bad[f[:, b][~cov[f[:, a]]]] = True
+    return np.nonzero(cov & ~bad)[0].astype(np.uint32)
 
 
 def skin(w, body, k=4):
@@ -216,8 +305,10 @@ def main():
                 fh.write(J.tobytes())
                 fh.write(W.tobytes())
                 fh.write(faces.astype('<u4').tobytes())
+                hide = covered(w, faces, body)
+                fh.write(hide.astype('<u4').tobytes())
             item['genders'].append(g)
-            item[g] = dict(file=name, verts=int(len(w)), tris=int(len(faces)))
+            item[g] = dict(file=name, verts=int(len(w)), tris=int(len(faces)), hide=int(len(hide)))
             print(f'{name:60s} {len(w):6d} v {len(faces):6d} t')
         manifest['items'].append(item)
     json.dump(manifest, open(os.path.join(OUT, 'manifest.json'), 'w'), ensure_ascii=False, separators=(',', ':'))

@@ -1115,6 +1115,7 @@ function buildCloth(item,buf,src,color){
  const pos=new Float32Array(buf.slice(0,n*12));
  const J=new Uint8Array(buf,n*12,n*4),W=new Uint8Array(buf,n*16,n*4);
  const idx=new Uint32Array(buf.slice(n*20,n*20+t*12));
+ const hide=new Uint32Array(buf.slice(n*20+t*12,n*20+t*12+(g.hide||0)*4));
  const bones=src.skeleton.bones,map=new Map();
  bones.forEach((b,i)=>map.set(b.name,i));
  /* GLTFLoader kemik adlarından . : / [ ] karakterlerini siler ('upperarm01.L' -> 'upperarm01L') */
@@ -1131,11 +1132,23 @@ function buildCloth(item,buf,src,color){
  const mat=new THREE.MeshStandardMaterial({color,roughness:.8,side:THREE.DoubleSide});
  const sm=new THREE.SkinnedMesh(geo,mat);
  sm.position.copy(src.position);sm.quaternion.copy(src.quaternion);sm.scale.copy(src.scale);
- sm.frustumCulled=false;sm.name='cloth_'+item.id;
+ sm.frustumCulled=false;sm.name='cloth_'+item.id;sm.userData.hide=hide;
  sm.bindMode=src.bindMode;
  sm.bind(src.skeleton,src.bindMatrix);
  src.parent.add(sm);
  return sm;
+}
+/* Kıyafetin altında kalan gövde üçgenlerini gizle (ten kıyafetten dışarı taşmasın) */
+function applyBodyHide(src){
+ const g=src.geometry;
+ if(!src.userData.origIdx)src.userData.origIdx=g.index.array.slice();
+ const orig=src.userData.origIdx,hid=new Uint8Array(g.attributes.position.count);
+ let any=false;
+ for(const m of worn.values())if(m&&m.userData.hide)for(const v of m.userData.hide){hid[v]=1;any=true}
+ if(!any){if(g.index.array!==orig){g.setIndex(new THREE.BufferAttribute(orig,1))}return}
+ const out=[];
+ for(let i=0;i<orig.length;i+=3){const a=orig[i],b=orig[i+1],c=orig[i+2];if(!(hid[a]&&hid[b]&&hid[c]))out.push(a,b,c)}
+ g.setIndex(new THREE.BufferAttribute(new Uint32Array(out),1));
 }
 async function syncWear(){
  if(!model)return;
@@ -1147,6 +1160,7 @@ async function syncWear(){
  }
  const src=bodyMeshes.filter(o=>o.isSkinnedMesh&&!o.userData.isEye&&o.skeleton).sort((a,b)=>b.geometry.attributes.position.count-a.geometry.attributes.position.count)[0];
  if(!src)return;
+ applyBodyHide(src);
  for(const it of items){
   const id=it.id,col=ch.wear[id];
   if(!col)continue;
@@ -1159,7 +1173,7 @@ async function syncWear(){
   try{
    const buf=await clothBin[f];
    if(mdl!==model||!worn.has(id)||worn.get(id)!==null||!ch.wear[id]){if(mdl===model&&worn.get(id)===null)worn.delete(id);continue}
-   worn.set(id,buildCloth(it,buf,src,ch.wear[id]));
+   worn.set(id,buildCloth(it,buf,src,ch.wear[id]));applyBodyHide(src);
   }catch(e){console.error(e);delete clothBin[f];if(mdl===model)worn.delete(id);showToast('Kıyafet yüklenemedi')}
  }
 }
