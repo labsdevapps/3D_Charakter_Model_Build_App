@@ -1,0 +1,8 @@
+Ayakkabi modelleri MakeHuman topluluk varliklaridir (makehumancommunity.org).
+CC-BY (kaynak belirtilmeli):
+  punkduck_comfortable_sneakers  - punkduck   (Shoes 02, CC-BY)
+  mindfront_shoes_oxford_female  - mindfront  (Shoes 02, CC-BY)
+CC0:
+  toigo_ankle_boots_female       - toigo      (Shoes 01, CC0)
+  toigo_ballet_flats             - toigo      (Shoes 01, CC0)
+  culturalibre_heroine_boots_2   - culturalibre (Shoes 01, CC0)
