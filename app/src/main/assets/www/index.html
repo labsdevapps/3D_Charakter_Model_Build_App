@@ -907,11 +907,11 @@ function buildHairShells(mode){
    /* ense: boyun köşeleri, arka tarafta */
    if(isNeck[i]){
     if(mode==='long')return uz<-0.3&&Math.abs(ux)<0.85&&u>-1.2;
-    return uz<-0.35&&Math.abs(ux)<0.8&&u>-0.35&&u<0.3;
+    return uz<-0.3&&Math.abs(ux)<0.85&&u>-0.6&&u<0.36;
    }
    if(!isHead[i])return false;
    /* kulak deliği: kulağın kendisi açık kalır */
-   if(Math.abs(ux)>0.45&&Math.abs(uz)<0.3&&u>0.3&&u<0.66)return false;
+   if(Math.abs(ux)>0.6&&Math.abs(uz)<0.22&&u>0.3&&u<0.56)return false;
    const hl=0.60+0.06*uz-0.05*Math.abs(ux);
    if(u>=hl)return true;
    /* favori: kulağın önünde, yan şerit */
@@ -934,7 +934,7 @@ function buildHairShells(mode){
   const out=[];
   for(let t=0;t<triCount;t++){
    const a=idx?idx[3*t]:3*t,b=idx?idx[3*t+1]:3*t+1,c=idx?idx[3*t+2]:3*t+2;
-   if(keep[a]&&keep[b]&&keep[c])out.push(a,b,c);
+   if(keep[a]+keep[b]+keep[c]>=2)out.push(a,b,c);
   }
   if(!out.length)continue;
   /* sadece kullanılan köşeleri sıkıştır */
@@ -1021,49 +1021,63 @@ let browRoot=null;
 function buildBrowsLashes(){
  if(browRoot&&browRoot.parent)browRoot.parent.remove(browRoot);
  browRoot=null;
- return; /* kaş/kirpik konumu henüz doğru değil: geçici olarak kapalı */
- const head=bones.head,eL=bones.eyeL,eR=bones.eyeR;
- if(!head||!eL||!eR||!headBox||headBox.isEmpty())return;
+ const head=bones.head;
+ if(!head||!headBox||headBox.isEmpty())return;
+ const eyeMeshes=bodyMeshes.filter(o=>o.userData.isEye&&o.isSkinnedMesh&&o.skeleton);
+ if(!eyeMeshes.length)return;
  model.updateMatrixWorld(true);
+ const hc=headBox.getCenter(new THREE.Vector3());
  const W=headBox.max.x-headBox.min.x;
+ /* göz köşelerini posed pozdan topla (dünya uzayı) */
+ const pts=[];const v=new THREE.Vector3();
+ for(const em of eyeMeshes){
+  em.skeleton.update();
+  const P=em.geometry.attributes.position;
+  for(let i=0;i<P.count;i++){v.fromBufferAttribute(P,i);em.applyBoneTransform(i,v);v.applyMatrix4(em.matrixWorld);pts.push(v.clone())}
+ }
  browRoot=new THREE.Group();
- const tube=(pts,r,seg)=>{
-  const m=new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts),seg||4,r,4,false),hairMat);
+ const seed={v:11};const rnd=()=>{seed.v=(seed.v*16807)%2147483647;return seed.v/2147483647};
+ const tube=(pl,r,seg)=>{
+  const m=new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pl),seg||3,r,4,false),hairMat);
   m.frustumCulled=false;browRoot.add(m);
  };
- const seed={v:11};const rnd=()=>{seed.v=(seed.v*16807)%2147483647;return seed.v/2147483647};
- const eyeWorld=bone=>{const p=new THREE.Vector3();bone.getWorldPosition(p);return p};
- for(const bone of [eL,eR]){
-  const E=eyeWorld(bone);
-  /* kaş: gözün hafif üstünde, hafif kavisli şerit */
-  const NB=18;
+ for(const sgn of [1,-1]){
+  const side=pts.filter(p=>Math.sign(p.x-hc.x)===sgn);
+  if(side.length<20)continue;
+  let mnX=1e9,mxX=-1e9,mnY=1e9,mxY=-1e9,mnZ=1e9,mxZ=-1e9,sx=0,sy=0,sz=0;
+  for(const p of side){if(p.x<mnX)mnX=p.x;if(p.x>mxX)mxX=p.x;if(p.y<mnY)mnY=p.y;if(p.y>mxY)mxY=p.y;if(p.z<mnZ)mnZ=p.z;if(p.z>mxZ)mxZ=p.z;sx+=p.x;sy+=p.y;sz+=p.z}
+  const n=side.length,cx=sx/n,cy=sy/n,cz=sz/n;
+  const rx=Math.max((mxX-mnX)/2,1e-5),ry=Math.max((mxY-mnY)/2,1e-5);
+  /* kaş: gözün üstünde, dışa doğru hafif kavisli */
+  const NB=16;
+  const bcx=cx+sgn*0.04*W;
   for(let k=0;k<NB;k++){
    const t=k/(NB-1);
-   const bx=E.x+(t-0.5)*0.42*W;
-   const by=E.y+0.17*W+0.03*W*(1-Math.pow((t-0.55)/0.55,2));
-   const bz=E.z+0.02*W;
-   const len=(0.16+0.06*rnd())*W*(1-0.35*Math.abs(t-0.5)*2);
-   const dx=(t-0.5)*0.35+0.06*(rnd()-0.5),dy=1,dz=0.18+0.08*rnd();
+   const bx=bcx+(t-0.5)*0.42*W;
+   const by=cy+0.13*W+0.02*W*(1-Math.pow(2*t-1,2));
+   const bz=cz+0.012*W;
+   const len=0.085*W*(0.8+0.4*rnd());
+   const dx=sgn*0.06+(t-0.5)*0.1,dy=1,dz=0.18;
    const L=Math.hypot(dx,dy,dz);
    const p0=new THREE.Vector3(bx,by,bz);
    const p1=new THREE.Vector3(bx+dx/L*len*0.5,by+dy/L*len*0.5,bz+dz/L*len*0.5);
-   const p2=new THREE.Vector3(bx+dx/L*len,by+dy/L*len*0.98,bz+dz/L*len*0.85);
-   tube([p0,p1,p2].map(p=>head.worldToLocal(p)),W*0.0045,3);
+   const p2=new THREE.Vector3(bx+dx/L*len,by+dy/L*len,bz+dz/L*len);
+   tube([p0,p1,p2].map(p=>head.worldToLocal(p)),W*0.0035,3);
   }
-  /* kirpikler: üst göz kapağı kenarında, dışa doğru kıvrık ince teller */
-  const NL=9,rE=0.07*W;
-  for(let k=0;k<NL;k++){
-   const a=(-0.95+1.9*k/(NL-1))*0.9;
-   const bx=E.x+rE*Math.sin(a);
-   const by=E.y+rE*0.8*Math.cos(a)+0.005*W;
-   const bz=E.z+0.03*W;
-   const dx=Math.sin(a)*0.6,dy=Math.cos(a)*0.4+0.6,dz=0.55+0.1*rnd();
-   const len=(0.12+0.04*rnd())*W;
-   const L=Math.hypot(dx,dy,dz);
-   const p0=new THREE.Vector3(bx,by,bz);
-   const p1=new THREE.Vector3(bx+dx/L*len*0.55,by+dy/L*len*0.55,bz+dz/L*len*0.55);
-   const p2=new THREE.Vector3(bx+dx/L*len*1.05,by+dy/L*len*1.0+len*0.04,bz+dz/L*len*1.05);
-   tube([p0,p1,p2].map(p=>head.worldToLocal(p)),W*0.0028,3);
+  /* kirpik: üst göz kapağı kenarında, ince ve dışa kıvrık */
+  const top=side.filter(p=>p.y>cy+0.1*ry);
+  const NL=9;
+  for(let k=0;k<NL&&top.length;k++){
+   const tx=cx+((k/(NL-1))-0.5)*1.6*rx;
+   let best=null;
+   for(const p of top){if(Math.abs(p.x-tx)<0.12*rx+1e-6&&(!best||p.y>best.y))best=p}
+   if(!best)continue;
+   const dx=(best.x-cx)/rx*0.35,dy=1,dz=0.45;
+   const L=Math.hypot(dx,dy,dz);const len=0.55*rx*(0.9+0.2*rnd());
+   const p0=new THREE.Vector3(best.x,best.y,best.z+0.002*W);
+   const p1=new THREE.Vector3(best.x+dx/L*len*0.5,best.y+dy/L*len*0.5,best.z+0.002*W+dz/L*len*0.5);
+   const p2=new THREE.Vector3(best.x+dx/L*len,best.y+dy/L*len,best.z+0.002*W+dz/L*len);
+   tube([p0,p1,p2].map(p=>head.worldToLocal(p)),W*0.0022,3);
   }
  }
  head.add(browRoot);
