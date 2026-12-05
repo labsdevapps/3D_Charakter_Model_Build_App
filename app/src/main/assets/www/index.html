@@ -799,6 +799,15 @@ function paintBody(){
  }
 }
 
+/* Saç: cinsiyete göre stiller. Kafa kabuğu, modelin kendi kafa üçgenlerinden üretilir. */
+function hairStyleKey(){return (ch.hairStyle&&ch.hairStyle[currentType])||HAIR_DEFAULT[currentType]||'none'}
+function renderHairButtons(){
+ const list=HAIR_STYLES[currentType]||HAIR_STYLES.male;
+ hairStylesEl.innerHTML='';
+ for(const [k,label] of list){
+  const b=document.createElement('button');b.type='button';b.dataset.s=k;b.textContent=label;hairStylesEl.appendChild(b);
+ }
+}
 /* Saç dokusu: 3 seçenek, gri tonlu dikişsiz doku; renk saç rengiyle çarpılır */
 const hairTexCache={};
 function hairTexture(key){
@@ -817,16 +826,11 @@ function renderHairTex(){
  }
  el.addEventListener('click',e=>{const b=e.target.closest('[data-t]');if(b){ch.hairTex=b.dataset.t;applyChar()}});
 }
-/* Saç: cinsiyete göre ayrı stiller, kafa kemiğine bağlı parçalar */
-function hairStyleKey(){return (ch.hairStyle&&ch.hairStyle[currentType])||HAIR_DEFAULT[currentType]||'none'}
-function renderHairButtons(){
- const list=HAIR_STYLES[currentType]||HAIR_STYLES.male;
- hairStylesEl.innerHTML='';
- for(const [k,label] of list){
-  const b=document.createElement('button');b.type='button';b.dataset.s=k;b.textContent=label;hairStylesEl.appendChild(b);
- }
+function ell(rx,ry,rz,px,py,pz,theta,tilt){
+ const m=new THREE.Mesh(new THREE.SphereGeometry(1,28,18,0,Math.PI*2,0,theta||Math.PI),hairMat);
+ m.scale.set(rx,ry,rz);m.position.set(px,py,pz);m.rotation.x=tilt||0;m.frustumCulled=false;return m;
 }
-/* Kafa kutusunu o anki (animasyonlu) pozdan, skinning sonrası köşelerden hesaplar */
+/* Kafa kutusu: sadece saç kökünün yerini belirlemek için (posed pozdan) */
 function refreshHeadBox(){
  headBox=new THREE.Box3();
  const inHead=new Set();if(bones.head)bones.head.traverse(o=>{if(o.isBone)inHead.add(o)});
@@ -845,9 +849,15 @@ function refreshHeadBox(){
   }
  }
 }
+let hairShells=[];
+function clearHairShells(){
+ hairShells.forEach(s=>{if(s.parent)s.parent.remove(s);s.geometry.dispose()});
+ hairShells=[];
+}
+function buildHead(){return bones.head}
 function buildHairRoot(){
  if(hairRoot&&hairRoot.parent)hairRoot.parent.remove(hairRoot);
- hairRoot=null;hairStyleNow='';
+ hairRoot=null;hairStyleNow='';clearHairShells();
  const head=bones.head;
  if(!head||!bodyMeshes.length)return;
  refreshHeadBox();
@@ -863,45 +873,125 @@ function buildHairRoot(){
  hairRoot.userData={a:sz.x/2,b:sz.y/2,d:sz.z/2};
  head.add(hairRoot);
 }
-function ell(rx,ry,rz,px,py,pz,theta,tilt){
- const m=new THREE.Mesh(new THREE.SphereGeometry(1,28,18,0,Math.PI*2,0,theta||Math.PI),hairMat);
- m.scale.set(rx,ry,rz);m.position.set(px,py,pz);m.rotation.x=tilt||0;m.frustumCulled=false;return m;
-}
-/* Kıvırcık: kafa kapağının üstüne, alın/kaş hizasını boş bırakarak dağılmış kıvrımlar */
-function curlBlobs(a,b,d){
- const out=[],N=110,ga=Math.PI*(3-Math.sqrt(5));
- let seed=7;const rnd=()=>{seed=(seed*16807)%2147483647;return seed/2147483647};
- for(let i=0;i<N;i++){
-  const cy=0.96-((i+0.5)/N)*0.96, sy=Math.sqrt(Math.max(0,1-cy*cy)), phi=i*ga;
-  const x=Math.cos(phi)*sy, z=Math.sin(phi)*sy;
-  if(z>0.45&&cy<0.45)continue;
-  const j=0.96+rnd()*0.08, r=a*(0.22+rnd()*0.05);
-  out.push(ell(r,r,r,x*a*1.1*j,cy*b*1.02*j+b*0.1,z*d*1.08*j-d*0.04,0));
+/* Kafa kabuğu: kafa üçgenlerinden, saç çizgisinin üstünde kalanları alır ve normal yönünde şişirir.
+   mode: 'cap' (kısa/üst), 'long' (ense dahil uzun), 'bob' (çene hizasına kadar), 'curl' (kıvırcık, tümsekli) */
+function buildHairShells(mode){
+ const head=bones.head;if(!head)return;
+ const inHead=new Set();head.traverse(o=>{if(o.isBone)inHead.add(o)});
+ for(const src of bodyMeshes){
+  if(!src.isSkinnedMesh||src.userData.isEye||!src.skeleton)continue;
+  const g=src.geometry,P=g.attributes.position,N=g.attributes.normal,SI=g.attributes.skinIndex,SW=g.attributes.skinWeight;
+  if(!P||!N||!SI||!SW)continue;
+  const bn=src.skeleton.bones,n=P.count;
+  const isHead=new Uint8Array(n);
+  for(let i=0;i<n;i++){
+   let best=0,bw=-1;for(let k=0;k<4;k++){const w=SW.getComponent(i,k);if(w>bw){bw=w;best=SI.getComponent(i,k)}}
+   if(inHead.has(bn[best]))isHead[i]=1;
+  }
+  /* kafa ölçüsü: bind pozundaki kafa köşeleri */
+  let mnX=1e9,mnY=1e9,mnZ=1e9,mxX=-1e9,mxY=-1e9,mxZ=-1e9,cnt=0;
+  for(let i=0;i<n;i++){
+   if(!isHead[i])continue;cnt++;
+   const x=P.getX(i),y=P.getY(i),z=P.getZ(i);
+   if(x<mnX)mnX=x;if(x>mxX)mxX=x;if(y<mnY)mnY=y;if(y>mxY)mxY=y;if(z<mnZ)mnZ=z;if(z>mxZ)mxZ=z;
+  }
+  if(cnt<50)continue;
+  const H=mxY-mnY,cx=(mnX+mxX)/2,cy=(mnY+mxY)/2,cz=(mnZ+mxZ)/2,hx=Math.max((mxX-mnX)/2,1e-6),hz=Math.max((mxZ-mnZ)/2,1e-6);
+  const thick=mode==='curl'?H*0.045:(mode==='long'?H*0.034:H*0.03);
+  const keepV=i=>{
+   if(!isHead[i])return false;
+   const x=P.getX(i),y=P.getY(i),z=P.getZ(i);
+   const ux=(x-cx)/hx,uz=(z-cz)/hz,u=(y-mnY)/H;
+   const hl=0.60+0.06*uz-0.05*Math.abs(ux);
+   if(u>=hl)return true;
+   if(mode==='long')return uz<-0.15&&u>=0.18;
+   if(mode==='bob')return u>=0.40&&uz<0.55;
+   return false;
+  };
+  /* normallerin dışa baktığını kafa merkezine göre doğrula */
+  let dotSum=0;
+  for(let i=0;i<n;i++){
+   if(!isHead[i])continue;
+   dotSum+=N.getX(i)*(P.getX(i)-cx)+N.getY(i)*(P.getY(i)-cy)+N.getZ(i)*(P.getZ(i)-cz);
+  }
+  const nSign=dotSum<0?-1:1;
+  const keep=new Uint8Array(n);
+  for(let i=0;i<n;i++)keep[i]=keepV(i)?1:0;
+  const idx=g.index?g.index.array:null,triCount=idx?idx.length/3:n/3;
+  const out=[];
+  for(let t=0;t<triCount;t++){
+   const a=idx?idx[3*t]:3*t,b=idx?idx[3*t+1]:3*t+1,c=idx?idx[3*t+2]:3*t+2;
+   if(keep[a]&&keep[b]&&keep[c])out.push(a,b,c);
+  }
+  if(!out.length)continue;
+  /* sadece kullanılan köşeleri sıkıştır */
+  const remap=new Int32Array(n).fill(-1),srcIdx=[];
+  const newIdx=new Uint32Array(out.length);
+  for(let k=0;k<out.length;k++){const o=out[k];if(remap[o]<0){remap[o]=srcIdx.length;srcIdx.push(o)}newIdx[k]=remap[o]}
+  const m=srcIdx.length;
+  const offs=new Float32Array(m*3),pos=new Float32Array(m*3),nor=new Float32Array(m*3),uv=new Float32Array(m*2);
+  for(let j=0;j<m;j++){
+   const i=srcIdx[j];
+   const x=P.getX(i),y=P.getY(i),z=P.getZ(i);
+   let nx=N.getX(i),ny=N.getY(i),nz=N.getZ(i);const L=Math.hypot(nx,ny,nz)||1;nx=nSign*nx/L;ny=nSign*ny/L;nz=nSign*nz/L;
+   let th=thick;
+   if(mode==='curl'){const h=Math.sin((i+1)*12.9898)*43758.5453;th*=0.55+0.9*(h-Math.floor(h))}
+   offs[3*j]=x+nx*th;offs[3*j+1]=y+ny*th;offs[3*j+2]=z+nz*th;
+   pos[3*j]=offs[3*j];pos[3*j+1]=offs[3*j+1];pos[3*j+2]=offs[3*j+2];
+   nor[3*j]=nx;nor[3*j+1]=ny;nor[3*j+2]=nz;
+   uv[2*j]=Math.atan2(z-cz,x-cx)/(2*Math.PI)+0.5;uv[2*j+1]=(y-mnY)/H*1.5;
+  }
+  const geo=new THREE.BufferGeometry();
+  const posAttr=new THREE.BufferAttribute(pos,3);posAttr.setUsage(THREE.DynamicDrawUsage);
+  geo.setAttribute('position',posAttr);
+  geo.setAttribute('normal',new THREE.BufferAttribute(nor,3));
+  geo.setAttribute('uv',new THREE.BufferAttribute(uv,2));
+  geo.setIndex(new THREE.BufferAttribute(newIdx,1));
+  const sm=new THREE.Mesh(geo,hairMat);
+  sm.position.copy(src.position);sm.quaternion.copy(src.quaternion);sm.scale.copy(src.scale);
+  sm.frustumCulled=false;
+  sm.userData={src,offs,srcIdx:Int32Array.from(srcIdx)};
+  src.parent.add(sm);
+  hairShells.push(sm);
  }
- return out;
 }
+/* Her karede kafa kabuğunu kemiklerle yeniden hesaplar (animasyonla birlikte hareket etsin) */
+const _hairV=new THREE.Vector3();
+function updateHairShells(){
+ if(!hairShells.length)return;
+ for(const sm of hairShells){
+  const {src,offs,srcIdx}=sm.userData;
+  if(!src||!src.skeleton)continue;
+  src.skeleton.update();
+  const pa=sm.geometry.attributes.position,m=srcIdx.length;
+  for(let j=0;j<m;j++){
+   _hairV.set(offs[3*j],offs[3*j+1],offs[3*j+2]);
+   src.applyBoneTransform(srcIdx[j],_hairV);
+   pa.setXYZ(j,_hairV.x,_hairV.y,_hairV.z);
+  }
+  pa.needsUpdate=true;
+ }
+}
+/* Kıvırcık ve diğer uzuvlar: sadece kafa kutusu etrafına bağlı parçalar */
 function rebuildHair(){
  if(!hairRoot)return;
  const st=hairStyleKey(),tag=currentType+':'+st;
  if(hairStyleNow===tag)return;
  hairStyleNow=tag;
  hairRoot.children.slice().forEach(m=>{hairRoot.remove(m);m.geometry.dispose()});
+ clearHairShells();
  if(st==='none')return;
  const {a,b,d}=hairRoot.userData;
  const add=(...ms)=>ms.forEach(m=>hairRoot.add(m));
- /* kafa kapağı: kafa elipsoidinin biraz dışında */
- const cap=(t,k,y,z,tilt)=>ell(a*(k||1.1),b*1.03,d*(k||1.1)*0.98,0,b*(y===undefined?0.12:y),-d*(z===undefined?0.04:z),t,tilt===undefined?-0.3:tilt);
+ const SHELL={short:'cap',quiff:'cap',undercut:'cap',long:'long',bob:'bob',curly:'curl',ponytail:'cap',bun:'cap',braid:'cap'};
+ if(SHELL[st])buildHairShells(SHELL[st]);
  switch(st){
-  case 'short': add(cap(1.36,1.1,0.12,0.04,-0.3)); break;
-  case 'quiff': add(cap(1.36)); add(ell(a*0.84,b*0.42,d*0.62,0,b*1.08,d*0.3,0,-0.55)); break;
-  case 'undercut': add(cap(1.5,1.0,0.16,0.02,-0.25)); add(ell(a*0.9,b*0.5,d*0.85,0,b*0.98,-d*0.02,0,-0.12)); add(ell(a*0.7,b*0.3,d*0.42,0,b*0.9,d*0.4,0,-0.5)); break;
+  case 'quiff': add(ell(a*0.84,b*0.42,d*0.62,0,b*1.08,d*0.3,0,-0.55)); break;
+  case 'undercut': add(ell(a*0.9,b*0.5,d*0.85,0,b*0.98,-d*0.02,0,-0.12)); add(ell(a*0.7,b*0.3,d*0.42,0,b*0.9,d*0.4,0,-0.5)); break;
   case 'mohawk': add(ell(a*0.2,b*0.3,d*1.15,0,b*0.95,-d*0.05,0,-0.04)); add(ell(a*0.18,b*0.22,d*0.45,0,b*0.82,d*0.5,0,-0.3)); break;
-  case 'long': add(cap(1.42)); add(ell(a*1.0,b*1.1,d*0.6,0,-b*0.8,-d*0.85,0,0.05)); break;
-  case 'bob': add(cap(1.7)); add(ell(a*0.36,b*0.72,d*0.8,a*0.84,-b*0.42,-d*0.1,0)); add(ell(a*0.36,b*0.72,d*0.8,-a*0.84,-b*0.42,-d*0.1,0)); add(ell(a*0.9,b*0.8,d*0.5,0,-b*0.5,-d*0.85,0)); break;
-  case 'ponytail': add(cap(1.7)); add(ell(a*0.16,a*0.16,a*0.16,0,b*0.5,-d*1.08,0)); add(ell(a*0.3,b*1.25,a*0.28,0,-b*0.65,-d*1.22,0,0.28)); break;
-  case 'bun': add(cap(1.66)); add(ell(a*0.52,a*0.5,a*0.52,0,b*0.72,-d*1.0,0)); break;
+  case 'ponytail': add(ell(a*0.16,a*0.16,a*0.16,0,b*0.5,-d*1.08,0)); add(ell(a*0.3,b*1.25,a*0.28,0,-b*0.65,-d*1.22,0,0.28)); break;
+  case 'bun': add(ell(a*0.52,a*0.5,a*0.52,0,b*0.72,-d*1.0,0)); break;
   case 'braid': {
-   add(cap(1.66));
    const pts=[];
    for(let k=0;k<=10;k++){const t=k/10;pts.push(new THREE.Vector3(Math.sin(k*Math.PI*0.9)*a*0.12*(1-t*0.3),b*(0.35-2.25*t),-d*(1.0+0.2*Math.sin(t*Math.PI*0.9)+0.05*t)));}
    const curve=new THREE.CatmullRomCurve3(pts);
@@ -910,7 +1000,6 @@ function rebuildHair(){
    const tip=new THREE.Mesh(new THREE.SphereGeometry(a*0.27,16,12),hairMat);tip.position.copy(pts[pts.length-1]);add(tip);
    break;
   }
-  case 'curly': add(cap(1.6,1.0,0.12,0.04,-0.1)); curlBlobs(a,b,d).forEach(m=>hairRoot.add(m)); break;
  }
 }
 function hairRebuildDone(){}
@@ -991,6 +1080,7 @@ function animate(){
  if(mixer)mixer.update(delta);
  stepGoal();
  syncTime();
+ updateHairShells();
  renderer.render(scene,camera);
 }
 
