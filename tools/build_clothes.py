@@ -1,0 +1,227 @@
+#!/usr/bin/env python3
+"""MakeHuman kıyafetlerini (obj + mhclo) modellere uyduran ve uygulamanın okuyacağı
+ikili dosyalara çeviren araç.
+
+Kullanım (repo kökünden):
+    python3 tools/build_clothes.py            # tools/clothes_src -> app/.../www/clothes
+
+Gereken: numpy, scipy.
+
+Yöntem
+1. MakeHuman biriminden metreye benzerlik dönüşümü (ölçek + kaydırma). Katsayılar,
+   dar kalıplı bir kıyafetin (punkduck_shapewear) kadın gövdesine en iyi oturduğu
+   değerlerden alındı.
+2. Erkek modeli kadın modeliyle AYNI topolojiye sahiptir (63750 köşe). Kıyafet önce kadın
+   gövdesine oturtulur; erkek için, kadın -> erkek köşe farkı en yakın gövde köşelerinden
+   yumuşatılarak kıyafete eklenir.
+3. Gövdenin içinde kalan köşeler yüzeyin dışına itilir, ofset z_depth sırasına göre biraz artar
+   (ceket pantolonun, pantolon iç çamaşırının üstünde kalsın diye).
+4. Kemik ağırlıkları en yakın 4 gövde köşesinden alınır; böylece kıyafet animasyonla hareket eder.
+Çıktı dosyası (little endian): float32 pos[n*3], uint8 joint[n*4], uint8 weight[n*4], uint32 idx[m*3]
+Köşe sayısı n ve üçgen sayısı m manifest.json içindedir; joint değerleri manifestteki
+"bones" listesinin sırasıdır.
+"""
+import json, os, re, struct, sys
+import numpy as np
+from scipy.spatial import cKDTree
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
+SRC = os.path.join(HERE, 'clothes_src')
+WWW = os.path.join(ROOT, 'app/src/main/assets/www')
+OUT = os.path.join(WWW, 'clothes')
+
+# MakeHuman birimi -> metre (kadın gövdesine dar kalıp kıyafetle yapılan uyum)
+SCALE = 0.0965
+OFFSET = np.array([0.0, 0.8224, 0.0])
+
+# Dosya adı, Türkçe ad, cinsiyetler
+GARMENTS = [
+    ('elvs_emt_uniform_jacket_male', 'Kurtarma ceketi', 'm'),
+    ('elvs_emt_uniform_jacket_female', 'Kurtarma ceketi', 'f'),
+    ('elvs_emt_uniform_pants_male', 'Kurtarma pantolonu', 'm'),
+    ('elvs_emt_uniform_pants_female', 'Kurtarma pantolonu', 'f'),
+    ('elvs_male_coveralls_1', 'Tamirci tulumu', 'm'),
+    ('elvs_racing_fire_suit_male1', 'Yarış tulumu', 'm'),
+    ('elvs_racing_fire_suit_female1', 'Yarış tulumu', 'f'),
+    ('mindfront_m_suit_01', 'Takım elbise', 'm'),
+    ('maciekg_wizard_robe', 'Büyücü cübbesi', 'mf'),
+    ('grinsegold_mars_suit', 'Mars tulumu', 'mf'),
+    ('punkduck_diver_suit', 'Dalgıç tulumu', 'mf'),
+    ('punkduck_wetsuit', 'Wetsuit', 'mf'),
+    ('elvs_all_tied_up_bikini', 'Bağlamalı bikini', 'f'),
+    ('elvs_bandeau_swimwear_top_1', 'Straplez bikini üstü', 'f'),
+    ('elvs_swimwear_micro_shorts', 'Mikro şort', 'f'),
+    ('elvs_camisole1', 'Kamisol', 'f'),
+    ('elvs_halter_style_pantsuit1', 'Halter pantolon takımı', 'f'),
+    ('elvs_sporty_tracksuit_hoodie_dress1', 'Kapüşonlu elbise', 'f'),
+    ('elvs_vintage_swimwear1_50s_strapless', 'Vintage mayo', 'f'),
+    ('joepal_plain_bra', 'Sütyen', 'f'),
+    ('mindfront_f_ninja', 'Ninja', 'f'),
+    ('mindfront_f_one-piece_swimsuit_01', 'Tek parça mayo', 'f'),
+    ('punkduck_female_strapless_bodysuit', 'Straplez body', 'f'),
+    ('punkduck_halterneck_romper', 'Halter tulum', 'f'),
+    ('punkduck_one_piece_bikini01', 'Tek parça bikini', 'f'),
+    ('punkduck_shapewear', 'Korse külot', 'f'),
+    ('punkduck_short_bodysuit_female', 'Kısa body', 'f'),
+    ('punkduck_tennis_dress', 'Tenis elbisesi', 'f'),
+    ('punkduck_triathlon_suit_female', 'Triatlon tulumu', 'f'),
+    ('tiomegamanx_skintight_body_suit_female', 'Vücuda oturan tulum', 'f'),
+]
+GAP = 0.0035          # kıyafet ile cilt arası en az mesafe (m)
+LAYER = 0.00012       # z_depth başına ek ofset (m)
+
+
+# ---------------- GLB okuma (yalnızca gövde) ----------------
+CT = {5126: 'f4', 5123: 'u2', 5125: 'u4', 5121: 'u1'}
+NC = {'SCALAR': 1, 'VEC2': 2, 'VEC3': 3, 'VEC4': 4}
+
+
+def read_glb(path):
+    d = open(path, 'rb').read()
+    n = struct.unpack('<I', d[12:16])[0]
+    j = json.loads(d[20:20 + n])
+    return j, d[20 + n + 8:]
+
+
+def accessor(j, b, i):
+    a = j['accessors'][i]
+    bv = j['bufferViews'][a['bufferView']]
+    c = NC[a['type']]
+    dt = np.dtype(CT[a['componentType']])
+    stride = bv.get('byteStride') or c * dt.itemsize
+    off = bv.get('byteOffset', 0) + a.get('byteOffset', 0)
+    return np.ndarray((a['count'], c), dtype=dt, buffer=b, offset=off, strides=(stride, dt.itemsize)).copy()
+
+
+def load_body(gender):
+    j, b = read_glb(os.path.join(WWW, 'body_models', gender + '_animated.glb'))
+    p = j['meshes'][0]['primitives'][0]
+    at = p['attributes']
+    return dict(
+        pos=accessor(j, b, at['POSITION']).astype(np.float64),
+        nor=accessor(j, b, at['NORMAL']).astype(np.float64),
+        J=accessor(j, b, at['JOINTS_0']).astype(np.int64),
+        W=accessor(j, b, at['WEIGHTS_0']).astype(np.float64) / 255.0,
+        idx=accessor(j, b, p['indices']).astype(np.int64).reshape(-1, 3),
+        bones=[j['nodes'][k]['name'] for k in j['skins'][0]['joints']],
+    )
+
+
+# ---------------- OBJ / mhclo ----------------
+def read_obj(path):
+    v, f = [], []
+    for line in open(path, errors='ignore'):
+        if line.startswith('v '):
+            v.append([float(x) for x in line.split()[1:4]])
+        elif line.startswith('f '):
+            ids = [int(t.split('/')[0]) - 1 for t in line.split()[1:]]
+            for k in range(1, len(ids) - 1):
+                f.append([ids[0], ids[k], ids[k + 1]])
+    return np.array(v), np.array(f, dtype=np.int64)
+
+
+def read_zdepth(path):
+    for line in open(path, errors='ignore'):
+        m = re.match(r'z_depth\s+(\d+)', line)
+        if m:
+            return int(m.group(1))
+    return 50
+
+
+def vertex_adjacency(n, faces):
+    e = np.concatenate([faces[:, [0, 1]], faces[:, [1, 2]], faces[:, [2, 0]]])
+    e = np.concatenate([e, e[:, ::-1]])
+    import scipy.sparse as sp
+    A = sp.coo_matrix((np.ones(len(e)), (e[:, 0], e[:, 1])), shape=(n, n)).tocsr()
+    A.data[:] = 1
+    deg = np.asarray(A.sum(1)).ravel()
+    deg[deg == 0] = 1
+    return sp.diags(1 / deg) @ A
+
+
+def fit(v, faces, body, ref_f, ref_m, is_male, gap):
+    """MakeHuman koordinatlarından hedef gövdeye oturtur."""
+    w = v * SCALE + OFFSET
+    if is_male:
+        t = cKDTree(ref_f['pos'])
+        d, ii = t.query(w, k=8)
+        wt = 1.0 / (d + 0.01) ** 2
+        wt /= wt.sum(1, keepdims=True)
+        delta = ref_m['pos'] - ref_f['pos']
+        w = w + (delta[ii] * wt[..., None]).sum(1)
+    tree = cKDTree(body['pos'])
+    M = vertex_adjacency(len(w), faces)
+    for it in range(6):
+        d, i = tree.query(w)
+        n = body['nor'][i]
+        sd = ((w - body['pos'][i]) * n).sum(1)
+        push = np.clip(gap - sd, 0, None)
+        # çok uzaktaki (dışarıdaki) köşeleri itme
+        push[d > 0.15] = 0
+        disp = n * push[:, None]
+        # yumuşat: komşularla ortalama (son sert geçiş yine de içeride kalanı düzeltir)
+        disp = 0.5 * disp + 0.5 * (M @ disp)
+        w = w + disp
+    # son sert geçiş
+    d, i = tree.query(w)
+    n = body['nor'][i]
+    sd = ((w - body['pos'][i]) * n).sum(1)
+    push = np.clip(gap - sd, 0, None)
+    push[d > 0.15] = 0
+    w = w + n * push[:, None]
+    return w
+
+
+def skin(w, body, k=4):
+    tree = cKDTree(body['pos'])
+    d, ii = tree.query(w, k=k)
+    wt = 1.0 / (d + 1e-3) ** 2
+    nb = len(body['bones'])
+    n = len(w)
+    S = np.zeros((n, nb))
+    for c in range(k):
+        for s in range(4):
+            np.add.at(S, (np.arange(n), body['J'][ii[:, c], s]), wt[:, c] * body['W'][ii[:, c], s])
+    top = np.argsort(-S, axis=1)[:, :4]
+    tw = np.take_along_axis(S, top, 1)
+    tw /= np.maximum(tw.sum(1, keepdims=True), 1e-9)
+    q = np.round(tw * 255).astype(np.int64)
+    q[np.arange(n), 0] += 255 - q.sum(1)
+    return top.astype(np.uint8), q.astype(np.uint8)
+
+
+def main():
+    os.makedirs(OUT, exist_ok=True)
+    fem = load_body('female')
+    mal = load_body('male')
+    assert fem['bones'] == mal['bones']
+    manifest = dict(bones=fem['bones'], items=[])
+    for gid, label, genders in GARMENTS:
+        d = os.path.join(SRC, gid)
+        obj_name = [f for f in os.listdir(d) if f.endswith('.obj')][0]
+        v, faces = read_obj(os.path.join(d, obj_name))
+        z = read_zdepth(os.path.join(d, gid + '.mhclo'))
+        gap = GAP + max(z - 30, 0) * LAYER
+        item = dict(id=gid, name=label, genders=[], z=z)
+        for g in ('f', 'm'):
+            if g not in genders:
+                continue
+            body = fem if g == 'f' else mal
+            w = fit(v, faces, body, fem, mal, g == 'm', gap)
+            J, W = skin(w, body)
+            name = f'{gid}_{g}.bin'
+            with open(os.path.join(OUT, name), 'wb') as fh:
+                fh.write(w.astype('<f4').tobytes())
+                fh.write(J.tobytes())
+                fh.write(W.tobytes())
+                fh.write(faces.astype('<u4').tobytes())
+            item['genders'].append(g)
+            item[g] = dict(file=name, verts=int(len(w)), tris=int(len(faces)))
+            print(f'{name:60s} {len(w):6d} v {len(faces):6d} t')
+        manifest['items'].append(item)
+    json.dump(manifest, open(os.path.join(OUT, 'manifest.json'), 'w'), ensure_ascii=False, separators=(',', ':'))
+
+
+if __name__ == '__main__':
+    main()
