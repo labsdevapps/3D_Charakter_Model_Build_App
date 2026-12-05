@@ -878,6 +878,25 @@ function buildHairRoot(){
  head.add(hairRoot);
  buildBrowsLashes();
 }
+/* Gerçek SkinnedMesh kabuğu: kaynak mesh ile AYNI iskeleti paylaşır; köşe ağırlıkları kaynaktan kopyalanır.
+   Böylece hem ekranda GPU ile hareket eder hem de GLB'ye iskelete bağlı olarak (skin) aktarılır. */
+function makeSkinnedShell(src,geo,srcIdx,mat){
+ const m=srcIdx.length,SI=src.geometry.attributes.skinIndex,SW=src.geometry.attributes.skinWeight;
+ const siArr=new Uint16Array(m*4),swArr=new Float32Array(m*4);
+ for(let j=0;j<m;j++){
+  const i=srcIdx[j];
+  for(let k=0;k<4;k++){siArr[4*j+k]=SI.getComponent(i,k);swArr[4*j+k]=SW.getComponent(i,k)}
+ }
+ geo.setAttribute('skinIndex',new THREE.BufferAttribute(siArr,4));
+ geo.setAttribute('skinWeight',new THREE.BufferAttribute(swArr,4));
+ const sm=new THREE.SkinnedMesh(geo,mat);
+ sm.position.copy(src.position);sm.quaternion.copy(src.quaternion);sm.scale.copy(src.scale);
+ sm.frustumCulled=false;
+ sm.bindMode=src.bindMode;
+ sm.bind(src.skeleton,src.bindMatrix);
+ src.parent.add(sm);
+ return sm;
+}
 /* Kafa kabuğu: kafa üçgenlerinden, saç çizgisinin üstünde kalanları alır ve normal yönünde şişirir.
    mode: 'cap' (kısa/üst), 'long' (ense dahil uzun), 'bob' (çene hizasına kadar), 'curl' (kıvırcık, tümsekli) */
 function buildHairShells(mode){
@@ -964,31 +983,13 @@ function buildHairShells(mode){
   geo.setAttribute('normal',new THREE.BufferAttribute(nor,3));
   geo.setAttribute('uv',new THREE.BufferAttribute(uv,2));
   geo.setIndex(new THREE.BufferAttribute(newIdx,1));
-  const sm=new THREE.Mesh(geo,hairMat);
-  sm.position.copy(src.position);sm.quaternion.copy(src.quaternion);sm.scale.copy(src.scale);
-  sm.frustumCulled=false;
-  shellData.set(sm,{src,offs,srcIdx:Int32Array.from(srcIdx)});
-  src.parent.add(sm);
+  const sm=makeSkinnedShell(src,geo,srcIdx,hairMat);
   hairShells.push(sm);
  }
 }
 /* Her karede kafa kabuğunu kemiklerle yeniden hesaplar (animasyonla birlikte hareket etsin) */
 const _hairV=new THREE.Vector3();
-function updateHairShells(){
- if(!hairShells.length)return;
- for(const sm of hairShells){
-  const {src,offs,srcIdx}=shellData.get(sm);
-  if(!src||!src.skeleton)continue;
-  src.skeleton.update();
-  const pa=sm.geometry.attributes.position,m=srcIdx.length;
-  for(let j=0;j<m;j++){
-   _hairV.set(offs[3*j],offs[3*j+1],offs[3*j+2]);
-   src.applyBoneTransform(srcIdx[j],_hairV);
-   pa.setXYZ(j,_hairV.x,_hairV.y,_hairV.z);
-  }
-  pa.needsUpdate=true;
- }
-}
+function updateHairShells(){/* SkinnedMesh: GPU iskelet güncellemesi yeterli */}
 /* Kıvırcık ve diğer uzuvlar: sadece kafa kutusu etrafına bağlı parçalar */
 function rebuildHair(){
  if(!hairRoot)return;
@@ -1209,30 +1210,13 @@ function buildSlot(slot,style){
   geo.setAttribute('position',posAttr);
   geo.setAttribute('normal',new THREE.BufferAttribute(nor,3));
   geo.setIndex(new THREE.BufferAttribute(newIdx,1));
-  const sm=new THREE.Mesh(geo,SLOT_MAT[slot]);
-  sm.position.copy(src.position);sm.quaternion.copy(src.quaternion);sm.scale.copy(src.scale);
-  sm.frustumCulled=false;
-  shellData.set(sm,{src,offs,srcIdx:Int32Array.from(srcIdx)});
-  src.parent.add(sm);
+  const sm=makeSkinnedShell(src,geo,srcIdx,SLOT_MAT[slot]);
   slotShells[slot].push(sm);
  }
 }
 const _garmV=new THREE.Vector3();
 
-function updateGarmentShells(){
- for(const slot of SLOTS)for(const sm of slotShells[slot]){
-  const {src,offs,srcIdx}=shellData.get(sm);
-  if(!src||!src.skeleton)continue;
-  src.skeleton.update();
-  const pa=sm.geometry.attributes.position,m=srcIdx.length;
-  for(let j=0;j<m;j++){
-   _garmV.set(offs[3*j],offs[3*j+1],offs[3*j+2]);
-   src.applyBoneTransform(srcIdx[j],_garmV);
-   pa.setXYZ(j,_garmV.x,_garmV.y,_garmV.z);
-  }
-  pa.needsUpdate=true;
- }
-}
+function updateGarmentShells(){/* SkinnedMesh: GPU iskelet güncellemesi yeterli */}
 /* Kıyafet seçim butonları: cinsiyete göre liste */
 function garmentLists(){
  const f=currentType==='female';
