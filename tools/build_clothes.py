@@ -50,11 +50,15 @@ GARMENTS = [
     ('punkduck_short_bodysuit_female', 'Kısa body', 'f'),
     ('punkduck_tennis_dress', 'Tenis elbisesi', 'f'),
     ('punkduck_triathlon_suit_female', 'Triatlon tulumu', 'f'),
-    ('punkduck_comfortable_sneakers', 'Spor ayakkabı', 'f'),
+    ('punkduck_comfortable_sneakers', 'Spor ayakkabı', 'mf'),
     ('toigo_ankle_boots_female', 'Bilek botu', 'f'),
     ('toigo_ballet_flats', 'Babet', 'f'),
     ('mindfront_shoes_oxford_female', 'Oxford ayakkabı', 'f'),
     ('culturalibre_heroine_boots_2', 'Uzun bot', 'f'),
+    ('toigo_ankle_boots_male', 'Bilek botu', 'm'),
+    ('mindfront_shoes_oxford_male', 'Oxford ayakkabı', 'm'),
+    ('culturalibre_hero_boots_1', 'Uzun bot', 'm'),
+    ('mindfront_shoes_monk_strap_male', 'Monk ayakkabı', 'm'),
 ]
 GAP = 0.0035          # kıyafet ile cilt arası en az mesafe (m)
 LAYER = 0.00012       # z_depth başına ek ofset (m)
