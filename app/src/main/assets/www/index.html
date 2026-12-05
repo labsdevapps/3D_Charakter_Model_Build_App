@@ -207,6 +207,7 @@ input[type=range]{width:100%;height:28px;margin:0;accent-color:var(--accent)}
     <div class="chips" style="margin-top:10px"><button id="skinTexBtn" type="button" aria-pressed="true">Cilt dokusu</button></div></div>
    <div class="group"><h2>Saç</h2>
     <div id="hairStyles" class="chips"></div>
+    <div class="sub">Saç dokusu</div><div id="hairTex" class="chips"></div>
     <div class="sub">Saç rengi</div><div id="hairSw" class="swatches"></div>
    </div>
    <div class="group"><h2>Kıyafet</h2>
@@ -682,6 +683,7 @@ const HAIR_STYLES={
  female:[['none','Yok'],['bob','Bob'],['long','Uzun'],['ponytail','At kuyruğu'],['bun','Topuz'],['braid','Örgü'],['curly','Kıvırcık']]
 };
 const HAIR_DEFAULT={male:'short',female:'long'};
+const HAIR_TEX=[['duz','Düz tel'],['dalgali','Dalgalı'],['dagink','Dağınık']];
 function normHair(v){
  const out={male:HAIR_DEFAULT.male,female:HAIR_DEFAULT.female};
  for(const g of ['male','female']){
@@ -692,7 +694,7 @@ function normHair(v){
 }
 const KEYS=['height','shoulder','arm','leg','head','eye','jaw'];
 const DEF={skin:'#e0ac84',height:100,shoulder:100,arm:100,leg:100,head:100,eye:100,jaw:100,
- hairStyle:{male:'short',female:'long'},hair:'#3b2415',eyeColor:'#4a2c17',clothes:true,skinTex:true,top:'#2a5db0',bottom:'#2b2f3a',shoes:'#f2f2f2'};
+ hairStyle:{male:'short',female:'long'},hairTex:'duz',hair:'#3b2415',eyeColor:'#4a2c17',clothes:true,skinTex:true,top:'#2a5db0',bottom:'#2b2f3a',shoes:'#f2f2f2'};
 let ch=Object.assign({},DEF);
 try{Object.assign(ch,JSON.parse(localStorage.getItem('karakter')||'{}'))}catch(e){}
 ch.hairStyle=normHair(ch.hairStyle);
@@ -797,6 +799,24 @@ function paintBody(){
  }
 }
 
+/* Saç dokusu: 3 seçenek, gri tonlu dikişsiz doku; renk saç rengiyle çarpılır */
+const hairTexCache={};
+function hairTexture(key){
+ const k=HAIR_TEX.some(x=>x[0]===key)?key:'duz';
+ if(!hairTexCache[k]){
+  const tx=new THREE.TextureLoader().load('./textures/hair_'+k+'.jpg');
+  tx.wrapS=tx.wrapT=THREE.RepeatWrapping;tx.colorSpace=THREE.SRGBColorSpace;tx.anisotropy=4;
+  hairTexCache[k]=tx;
+ }
+ return hairTexCache[k];
+}
+function renderHairTex(){
+ const el=$('hairTex');el.innerHTML='';
+ for(const [k,label] of HAIR_TEX){
+  const b=document.createElement('button');b.type='button';b.dataset.t=k;b.textContent=label;el.appendChild(b);
+ }
+ el.addEventListener('click',e=>{const b=e.target.closest('[data-t]');if(b){ch.hairTex=b.dataset.t;applyChar()}});
+}
 /* Saç: cinsiyete göre ayrı stiller, kafa kemiğine bağlı parçalar */
 function hairStyleKey(){return (ch.hairStyle&&ch.hairStyle[currentType])||HAIR_DEFAULT[currentType]||'none'}
 function renderHairButtons(){
@@ -889,7 +909,8 @@ function hairRebuildDone(){}
 function applyChar(){
  if(!model)return;
  paintBody();applySkinTex();
- hairMat.color.set(ch.hair);rebuildHair();
+ hairMat.color.set(ch.hair);hairMat.map=hairTexture(ch.hairTex);hairMat.needsUpdate=true;rebuildHair();
+ $('hairTex').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.t===ch.hairTex)));
  const h=ch.height/100,l=ch.leg/100;
  player.scale.setScalar(h);
  setBone(['clavicleL','clavicleR'],ch.shoulder/100);
@@ -929,7 +950,7 @@ makeSwatches('topSw',CLOTH_COL,'top',true);
 makeSwatches('botSw',CLOTH_COL,'bottom',true);
 makeSwatches('shoeSw',CLOTH_COL,'shoes',true);
 const hairStylesEl=$('hairStyles'),clothesOn=$('clothesOn');
-renderHairButtons();
+renderHairButtons();renderHairTex();
 hairStylesEl.addEventListener('click',e=>{const b=e.target.closest('[data-s]');if(b){ch.hairStyle=Object.assign({},ch.hairStyle,{[currentType]:b.dataset.s});applyChar()}});
 const skinTexBtn=$('skinTexBtn');
 skinTexBtn.addEventListener('click',()=>{ch.skinTex=!ch.skinTex;applyChar()});
@@ -941,7 +962,7 @@ $('resetChar').addEventListener('click',()=>{ch=Object.assign({},DEF,{hairStyle:
 $('randChar').addEventListener('click',()=>{
  const r=(a,b)=>Math.round(a+Math.random()*(b-a)),pick=arr=>arr[r(0,arr.length-1)];
  ch={skin:pick(SKINS),height:r(92,108),shoulder:r(88,115),arm:r(92,108),leg:r(92,108),head:r(92,110),eye:r(90,120),jaw:r(92,112),
-  hairStyle:{male:pick(HAIR_STYLES.male)[0],female:pick(HAIR_STYLES.female)[0]},hair:pick(HAIR_COL),eyeColor:pick(EYE_COL),clothes:true,skinTex:ch.skinTex,top:pick(CLOTH_COL),bottom:pick(CLOTH_COL),shoes:pick(CLOTH_COL)};
+  hairStyle:{male:pick(HAIR_STYLES.male)[0],female:pick(HAIR_STYLES.female)[0]},hairTex:pick(HAIR_TEX)[0],hair:pick(HAIR_COL),eyeColor:pick(EYE_COL),clothes:true,skinTex:ch.skinTex,top:pick(CLOTH_COL),bottom:pick(CLOTH_COL),shoes:pick(CLOTH_COL)};
  applyChar();
 });
 const modeMotion=$('modeMotion'),modeChar=$('modeChar');
