@@ -2,9 +2,10 @@
 """Erkek takım elbiseleri (suits01_cc0.zip) modele oturtur, dokularıyla birlikte uygulamaya ekler.
 
 Kullanım (repo kökünden):
-    python3 tools/build_suits.py [zip_yolu] [--all]
+    python3 tools/build_suits.py [zip ...] [--all]
 
-Gereken: numpy, scipy, Pillow.  Varsayılan zip: /sdcard/Download/suits01_cc0.zip
+Gereken: numpy, scipy, Pillow.  Zip verilmezse /sdcard/Download/suits01_cc0.zip ve dress01_cc0.zip denenir.
+Erkek takımlar suits01_cc0.zip'ten, kadın elbiseler dress01_cc0.zip'ten alınır (hangi zipte hangi klasör varsa o kurulur).
 Mevcut clothes/manifest.json'a ekleme yapar (diğer kıyafetlere dokunmaz); aynı id tekrar çalıştırılırsa yenilenir.
 
 build_clothes.py'deki oturtma adımlarını kullanır; bol (loose) kıyafetler için ek olarak:
@@ -21,15 +22,19 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import build_clothes as bc
 
-DEFAULT_ZIP = '/sdcard/Download/suits01_cc0.zip'
-# (zip içi klasör, id, Türkçe ad)
+DEFAULT_ZIPS = ['/sdcard/Download/suits01_cc0.zip', '/sdcard/Download/dress01_cc0.zip']
+# (zip içi klasör, id, Türkçe ad, cinsiyet)
 SUITS = [
-    ('toigo_male_double-breasted_suit', 'toigo_male_double-breasted_suit', 'Çift sıra takım'),
-    ('toigo_male_suit_3', 'toigo_male_suit_3', 'Klasik takım'),
+    ('toigo_male_double-breasted_suit', 'toigo_male_double-breasted_suit', 'Çift sıra takım', 'm'),
+    ('toigo_male_suit_3', 'toigo_male_suit_3', 'Klasik takım', 'm'),
+    ('toigo_halter_dress_midi', 'toigo_halter_dress_midi', 'Halter midi elbise', 'f'),
+    ('toigo_cut_out_dress', 'toigo_cut_out_dress', 'Cut-out elbise', 'f'),
 ]
 SUITS_EXTRA = [
-    ('toigo_suit_with_jacket_and_bowtie', 'toigo_suit_with_jacket_and_bowtie', 'Papyonlu takım'),
-    ('toigo_suit_with_dinner_jacket', 'toigo_suit_with_dinner_jacket', 'Smokin'),
+    ('toigo_suit_with_jacket_and_bowtie', 'toigo_suit_with_jacket_and_bowtie', 'Papyonlu takım', 'm'),
+    ('toigo_suit_with_dinner_jacket', 'toigo_suit_with_dinner_jacket', 'Smokin', 'm'),
+    ('toigo_shift_dress', 'toigo_shift_dress', 'Düz elbise', 'f'),
+    ('toigo_keyhole_neck_dress', 'toigo_keyhole_neck_dress', 'Damla yaka elbise', 'f'),
 ]
 MAXPUSH = 0.05
 TEXMAX = 1024
@@ -146,18 +151,19 @@ def repose_arms_axis(w, body):
     return out
 
 
-def fit_loose(v, faces, body, ref_f, ref_m, gap):
+def fit_loose(v, faces, body, ref_f, ref_m, gap, male=True):
     w = v * bc.SCALE + bc.OFFSET
     w = repose_arms_axis(w, ref_f)
     M = bc.vertex_adjacency(len(w), faces)
-    t = cKDTree(ref_f['pos'])
-    d, ii = t.query(w, k=24)
-    wt = 1.0 / (d + 0.02) ** 2
-    wt /= wt.sum(1, keepdims=True)
-    dl = ((ref_m['pos'] - ref_f['pos'])[ii] * wt[..., None]).sum(1)
-    for _ in range(12):
-        dl = 0.4 * dl + 0.6 * (M @ dl)
-    w = repose_arms_axis(w + dl, ref_m)
+    if male:
+        t = cKDTree(ref_f['pos'])
+        d, ii = t.query(w, k=24)
+        wt = 1.0 / (d + 0.02) ** 2
+        wt /= wt.sum(1, keepdims=True)
+        dl = ((ref_m['pos'] - ref_f['pos'])[ii] * wt[..., None]).sum(1)
+        for _ in range(12):
+            dl = 0.4 * dl + 0.6 * (M @ dl)
+        w = repose_arms_axis(w + dl, ref_m)
     tree = cKDTree(body['pos'])
     for it in range(6):
         d, i = tree.query(w)
@@ -225,50 +231,55 @@ def get_texture(z, folder, outdir, gid):
 
 def main():
     args = [a for a in sys.argv[1:] if not a.startswith('--')]
-    zpath = args[0] if args else DEFAULT_ZIP
+    zpaths = args or [z for z in DEFAULT_ZIPS if os.path.exists(z)]
     items_src = SUITS + (SUITS_EXTRA if '--all' in sys.argv else [])
-    z = zipfile.ZipFile(zpath)
     fem, mal = bc.load_body('female'), bc.load_body('male')
     mpath = os.path.join(bc.OUT, 'manifest.json')
     manifest = json.load(open(mpath, encoding='utf-8'))
     new = []
-    for folder, gid, label in items_src:
-        print(f'== {gid}')
-        mhclo = [n for n in z.namelist() if n.startswith(f'clothes/{folder}/') and n.endswith('.mhclo')][0]
-        txt = z.read(mhclo).decode('utf-8', 'ignore')
-        zd = int(m.group(1)) if (m := re.search(r'^z_depth\s+(\d+)', txt, re.M)) else 50
-        obj = find_in_zip(z, folder, re.search(r'^obj_file\s+(\S+)', txt, re.M).group(1))
-        v, fw, oi, uv, faces = read_obj_uv(z.read(obj).decode('utf-8', 'ignore'))
-        gap = bc.GAP + max(zd - 30, 0) * bc.LAYER
-        w = fit_loose(v, fw, mal, fem, mal, gap)
-        tree = cKDTree(mal['pos'])
-        d, i = tree.query(w)
-        sd = ((w - mal['pos'][i]) * mal['nor'][i]).sum(1)
-        print(f'    köşe {len(v)} (uv ile {len(oi)}), üçgen {len(faces)}, z {zd}')
-        print(f'    yükseklik {w[:, 1].min():.2f}..{w[:, 1].max():.2f} m, x {w[:, 0].min():.2f}..{w[:, 0].max():.2f}')
-        print(f'    vücut içinde kalan köşe: {(sd < 0).sum()} ({100 * (sd < 0).mean():.2f}%), en derin {sd.min() * 100:.1f} cm')
-        J, W = bc.skin(w, mal)
-        hide = bc.covered(w, fw, mal)
-        tex, alpha = get_texture(z, folder, bc.OUT, gid)
-        print(f'    doku: {tex} alpha={alpha}')
-        name = f'{gid}_m.bin'
-        with open(os.path.join(bc.OUT, name), 'wb') as fh:
-            fh.write(w[oi].astype('<f4').tobytes())
-            fh.write(J[oi].tobytes())
-            fh.write(W[oi].tobytes())
-            fh.write(faces.astype('<u4').tobytes())
-            fh.write(hide.astype('<u4').tobytes())
-            fh.write(uv.astype('<f4').tobytes())
-        g = dict(file=name, verts=int(len(oi)), tris=int(len(faces)), hide=int(len(hide)), uv=1)
-        if tex:
-            g['tex'] = tex
-            if alpha:
-                g['alpha'] = 1
-        new.append(dict(id=gid, name=label, genders=['m'], z=zd, m=g))
+    for zpath in zpaths:
+        z = zipfile.ZipFile(zpath)
+        names = z.namelist()
+        for folder, gid, label, gen in items_src:
+            if not any(n.startswith(f'clothes/{folder}/') for n in names):
+                continue
+            print(f'== {gid} ({gen}) <- {os.path.basename(zpath)}')
+            body = mal if gen == 'm' else fem
+            mhclo = [n for n in names if n.startswith(f'clothes/{folder}/') and n.endswith('.mhclo')][0]
+            txt = z.read(mhclo).decode('utf-8', 'ignore')
+            zd = int(m.group(1)) if (m := re.search(r'^z_depth\s+(\d+)', txt, re.M)) else 50
+            obj = find_in_zip(z, folder, re.search(r'^obj_file\s+(\S+)', txt, re.M).group(1))
+            v, fw, oi, uv, faces = read_obj_uv(z.read(obj).decode('utf-8', 'ignore'))
+            gap = bc.GAP + max(zd - 30, 0) * bc.LAYER
+            w = fit_loose(v, fw, body, fem, mal, gap, male=(gen == 'm'))
+            tree = cKDTree(body['pos'])
+            d, i = tree.query(w)
+            sd = ((w - body['pos'][i]) * body['nor'][i]).sum(1)
+            print(f'    köşe {len(v)} (uv ile {len(oi)}), üçgen {len(faces)}, z {zd}')
+            print(f'    yükseklik {w[:, 1].min():.2f}..{w[:, 1].max():.2f} m, x {w[:, 0].min():.2f}..{w[:, 0].max():.2f}')
+            print(f'    vücut içinde kalan köşe: {(sd < 0).sum()} ({100 * (sd < 0).mean():.2f}%), en derin {sd.min() * 100:.1f} cm')
+            J, W = bc.skin(w, body)
+            hide = bc.covered(w, fw, body)
+            tex, alpha = get_texture(z, folder, bc.OUT, gid)
+            print(f'    doku: {tex} alpha={alpha}')
+            name = f'{gid}_{gen}.bin'
+            with open(os.path.join(bc.OUT, name), 'wb') as fh:
+                fh.write(w[oi].astype('<f4').tobytes())
+                fh.write(J[oi].tobytes())
+                fh.write(W[oi].tobytes())
+                fh.write(faces.astype('<u4').tobytes())
+                fh.write(hide.astype('<u4').tobytes())
+                fh.write(uv.astype('<f4').tobytes())
+            g = dict(file=name, verts=int(len(oi)), tris=int(len(faces)), hide=int(len(hide)), uv=1)
+            if tex:
+                g['tex'] = tex
+                if alpha:
+                    g['alpha'] = 1
+            new.append(dict(id=gid, name=label, genders=[gen], z=zd, **{gen: g}))
     ids = {n['id'] for n in new}
     manifest['items'] = [it for it in manifest['items'] if it['id'] not in ids] + new
     json.dump(manifest, open(mpath, 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))
-    print(f'{len(new)} takım eklendi')
+    print(f'{len(new)} parça eklendi')
 
 
 if __name__ == '__main__':
