@@ -1019,6 +1019,7 @@ function rebuildHair(){
 /* Kaşlar ve kirpikler: göz kemiklerinin posed pozisyonundan, saçla aynı malzemeyle (renk ve doku aynı) */
 let browRoot=null;
 function buildBrowsLashes(){
+ return; /* kaş-kirpik şimdilik kapalı */
  if(browRoot&&browRoot.parent)browRoot.parent.remove(browRoot);
  browRoot=null;
  const head=bones.head;
