@@ -215,6 +215,7 @@ input[type=range]{width:100%;height:28px;margin:0;accent-color:var(--accent)}
     <div class="sub">Üst tipi</div><div id="garments" class="chips"></div>
     <div class="sub">Alt tipi</div><div id="lowers" class="chips"></div>
     <div class="sub">İç çamaşırı</div><div id="unders" class="chips"></div>
+    <div class="sub">Ayakkabı tipi</div><div id="shoesList" class="chips"></div>
     <div class="sub">Üst</div><div id="topSw" class="swatches"></div>
     <div class="sub">Alt</div><div id="botSw" class="swatches"></div>
     <div class="sub">Ayakkabı</div><div id="shoeSw" class="swatches"></div>
@@ -697,7 +698,7 @@ function normHair(v){
 }
 const KEYS=['height','shoulder','arm','leg','head','eye','jaw'];
 const DEF={skin:'#e0ac84',height:100,shoulder:100,arm:100,leg:100,head:100,eye:100,jaw:100,
- hairStyle:{male:'short',female:'long'},hairTex:'duz',hair:'#3b2415',eyeColor:'#4a2c17',clothes:true,skinTex:true,top:'#2a5db0',bottom:'#2b2f3a',shoes:'#f2f2f2',garment:'tee',lower:'pantolon',under:'none'};
+ hairStyle:{male:'short',female:'long'},hairTex:'duz',hair:'#3b2415',eyeColor:'#4a2c17',clothes:true,skinTex:true,top:'#2a5db0',bottom:'#2b2f3a',shoes:'#f2f2f2',garment:'tee',lower:'pantolon',under:'none',shoe:'spor'};
 let ch=Object.assign({},DEF);
 try{Object.assign(ch,JSON.parse(localStorage.getItem('karakter')||'{}'))}catch(e){}
 ch.hairStyle=normHair(ch.hairStyle);
@@ -1093,7 +1094,7 @@ function buildBrowsLashes(){
 function hairRebuildDone(){}
 
 /* Kıyafet katmanları: üst, alt, iç çamaşırı. Vücut köşelerinden kabuk üretilir; animasyonla birlikte hareket eder. */
-const GARM_LABEL={none:'Yok',tee:'Tişört',shirt:'Gömlek',sweater:'Kazak',jacket:'Ceket',atlet:'Atlet',pantolon:'Pantolon',kapri:'Kapri',sort:'Şort',pijama:'Pijama',etek:'Etek',ic:'Sütyen + külot',boxer:'Boxer'};
+const GARM_LABEL={none:'Yok',tee:'Tişört',shirt:'Gömlek',sweater:'Kazak',jacket:'Ceket',atlet:'Atlet',pantolon:'Pantolon',kapri:'Kapri',sort:'Şort',pijama:'Pijama',etek:'Etek',ic:'Sütyen + külot',boxer:'Boxer',spor:'Spor',kundura:'Kundura',krampon:'Krampon',topuklu:'Topuklu'};
 /* mk(L) → keep(cls,y): cls 1 gövde, 2 üst kol, 3 alt kol, 4 boyun, 5 kalça, 6 üst bacak, 7 alt bacak */
 const GARM={
  tee:{slot:'top',th:0.006,mk:L=>(c,y)=>(c===1&&y>=L.pelvis&&y<=L.neck-0.03*L.Hb)||(c===2&&y>=L.armMid)},
@@ -1107,14 +1108,20 @@ const GARM={
  sort:{slot:'bottom',th:0.007,mk:L=>(c,y)=>c===5||(c===6&&y>=L.knee+0.45*(L.pelvis-L.knee))},
  etek:{slot:'bottom',th:0.010,mk:L=>(c,y)=>c===5||(c===6&&y>=L.knee)},
  ic:{slot:'under',th:0.004,mk:L=>(c,y)=>(c===1&&y>=L.neck-0.30*L.Hb&&y<=L.neck-0.10*L.Hb)||(c===5&&y>=L.pelvis-0.10*L.Hb)||(c===6&&y>=L.pelvis-0.12*L.Hb&&y<=L.pelvis-0.02*L.Hb)},
- boxer:{slot:'under',th:0.004,mk:L=>(c,y)=>c===5||(c===6&&y>=L.knee+0.6*(L.pelvis-L.knee))}
+ boxer:{slot:'under',th:0.004,mk:L=>(c,y)=>c===5||(c===6&&y>=L.knee+0.6*(L.pelvis-L.knee))},
+ spor:{slot:'shoes',th:0.007,mk:L=>(c,y)=>c===8||(c===7&&y<=L.ankle+0.06*L.Hb)},
+ kundura:{slot:'shoes',th:0.005,mk:L=>(c)=>c===8},
+ krampon:{slot:'shoes',th:0.012,mk:L=>(c,y)=>c===8||(c===7&&y<=L.ankle+0.25*L.Hb)},
+ topuklu:{slot:'shoes',th:0.005,mk:L=>(c)=>c===8}
 };
 const SLOT_MAT={
  top:new THREE.MeshStandardMaterial({color:0x2a5db0,roughness:0.85,side:THREE.DoubleSide}),
  bottom:new THREE.MeshStandardMaterial({color:0x2b2f3a,roughness:0.85,side:THREE.DoubleSide}),
- under:new THREE.MeshStandardMaterial({color:0xf3efe9,roughness:0.8,side:THREE.DoubleSide})
+ under:new THREE.MeshStandardMaterial({color:0xf3efe9,roughness:0.8,side:THREE.DoubleSide}),
+ shoes:new THREE.MeshStandardMaterial({color:0xf2f2f2,roughness:0.6,side:THREE.DoubleSide})
 };
-const slotShells={top:[],bottom:[],under:[]},slotKey={top:'',bottom:'',under:''};
+const SLOTS=['top','bottom','under','shoes'];
+const slotShells={top:[],bottom:[],under:[],shoes:[]},slotKey={top:'',bottom:'',under:'',shoes:''};
 function clearSlot(slot){
  slotShells[slot].forEach(m=>{if(m.parent)m.parent.remove(m);m.geometry.dispose()});
  slotShells[slot]=[];
@@ -1145,6 +1152,7 @@ function buildSlot(slot,style){
    else if(/^pelvis/i.test(nm))c=5;
    else if(/^upperleg/i.test(nm))c=6;
    else if(/^lowerleg/i.test(nm))c=7;
+   else if(/^(foot|toe)/i.test(nm))c=8;
    cls[i]=c;
    const y=P.getY(i);
    if(y<yMin)yMin=y;if(y>yMax)yMax=y;
@@ -1210,7 +1218,7 @@ function buildSlot(slot,style){
 }
 const _garmV=new THREE.Vector3();
 function updateGarmentShells(){
- for(const slot of ['top','bottom','under'])for(const sm of slotShells[slot]){
+ for(const slot of SLOTS)for(const sm of slotShells[slot]){
   const {src,offs,srcIdx}=sm.userData;
   if(!src||!src.skeleton)continue;
   src.skeleton.update();
@@ -1229,7 +1237,8 @@ function garmentLists(){
  return [
   ['garments','garment',['none','tee','shirt','sweater','jacket','atlet']],
   ['lowers','lower',f?['none','pantolon','kapri','sort','pijama','etek']:['none','pantolon','kapri','sort','pijama']],
-  ['unders','under',f?['none','ic']:['none','boxer']]
+  ['unders','under',f?['none','ic']:['none','boxer']],
+  ['shoesList','shoe',f?['none','spor','kundura','krampon','topuklu']:['none','spor','kundura','krampon']]
  ];
 }
 function renderGarmentButtons(){
@@ -1245,9 +1254,9 @@ function renderGarmentButtons(){
 }
 
 function applyChar(){
- buildSlot('top',ch.garment||'none');buildSlot('bottom',ch.lower||'none');buildSlot('under',ch.under||'none');
- SLOT_MAT.top.color.set(ch.top);SLOT_MAT.bottom.color.set(ch.bottom);
- for(const sl of ['top','bottom','under'])slotShells[sl].forEach(m=>{m.visible=ch.clothes!==false});
+ buildSlot('top',ch.garment||'none');buildSlot('bottom',ch.lower||'none');buildSlot('under',ch.under||'none');buildSlot('shoes',ch.shoe||'none');
+ SLOT_MAT.top.color.set(ch.top);SLOT_MAT.bottom.color.set(ch.bottom);SLOT_MAT.shoes.color.set(ch.shoes);
+ for(const sl of SLOTS)slotShells[sl].forEach(m=>{m.visible=ch.clothes!==false});
  renderGarmentButtons();
  if(!model)return;
  paintBody();applySkinTex();
@@ -1297,7 +1306,7 @@ hairStylesEl.addEventListener('click',e=>{const b=e.target.closest('[data-s]');i
 const skinTexBtn=$('skinTexBtn');
 skinTexBtn.addEventListener('click',()=>{ch.skinTex=!ch.skinTex;applyChar()});
 clothesOn.addEventListener('click',()=>{ch.clothes=!ch.clothes;applyChar()});
-for(const [id,key] of [['garments','garment'],['lowers','lower'],['unders','under']])$(id).addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;ch[key]=b.dataset.g;applyChar()});
+for(const [id,key] of [['garments','garment'],['lowers','lower'],['unders','under'],['shoesList','shoe']])$(id).addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;ch[key]=b.dataset.g;applyChar()});
 for(const k of KEYS){
  $('s_'+k).addEventListener('input',e=>{ch[k]=Number(e.target.value);applyChar()});
 }
@@ -1305,7 +1314,7 @@ $('resetChar').addEventListener('click',()=>{ch=Object.assign({},DEF,{hairStyle:
 $('randChar').addEventListener('click',()=>{
  const r=(a,b)=>Math.round(a+Math.random()*(b-a)),pick=arr=>arr[r(0,arr.length-1)];
  ch={skin:pick(SKINS),height:r(92,108),shoulder:r(88,115),arm:r(92,108),leg:r(92,108),head:r(92,110),eye:r(90,120),jaw:r(92,112),
-  hairStyle:{male:pick(HAIR_STYLES.male)[0],female:pick(HAIR_STYLES.female)[0]},hairTex:pick(HAIR_TEX)[0],hair:pick(HAIR_COL),eyeColor:pick(EYE_COL),clothes:true,skinTex:ch.skinTex,top:pick(CLOTH_COL),bottom:pick(CLOTH_COL),shoes:pick(CLOTH_COL),garment:pick(['none','tee','shirt','sweater','jacket','atlet']),lower:pick(['none','pantolon','kapri','sort','pijama']),under:'none'};
+  hairStyle:{male:pick(HAIR_STYLES.male)[0],female:pick(HAIR_STYLES.female)[0]},hairTex:pick(HAIR_TEX)[0],hair:pick(HAIR_COL),eyeColor:pick(EYE_COL),clothes:true,skinTex:ch.skinTex,top:pick(CLOTH_COL),bottom:pick(CLOTH_COL),shoes:pick(CLOTH_COL),garment:pick(['none','tee','shirt','sweater','jacket','atlet']),lower:pick(['none','pantolon','kapri','sort','pijama']),under:'none',shoe:pick(['none','spor','kundura','krampon'])};
  applyChar();
 });
 const modeMotion=$('modeMotion'),modeChar=$('modeChar');
