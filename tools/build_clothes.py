@@ -195,7 +195,56 @@ def repose_arms(w, body):
     return out
 
 
-def fit(v, faces, body, ref_f, ref_m, is_male, gap):
+SHOE_IDS = ('sneakers', 'boots', 'flats', 'shoes_')
+
+
+def is_shoe(gid):
+    return any(k in gid for k in SHOE_IDS)
+
+
+def foot_box(body, sgn):
+    """Bir ayağın (foot.* + toe*) gövde köşelerinin sınır kutusu."""
+    names = np.array(body['bones'])
+    dom = body['J'][np.arange(len(body['J'])), body['W'].argmax(1)]
+    side = '.L' if sgn > 0 else '.R'
+    m = np.array([(n.startswith('foot.') or n.startswith('toe')) and n.endswith(side) for n in names[dom]])
+    p = body['pos'][m]
+    return p.min(0), p.max(0)
+
+
+def align_shoe(w, body):
+    """Ayakkabıyı her ayak için gövdenin ayak kutusuna oturtur: taban yere, uzunluk ve genişlik
+    ayağa eşit olur. Etki, yükseklikle yumuşakça azalır (bot sapı bileğin üstünde bozulmasın)."""
+    out = w.copy()
+    for sgn in (1, -1):
+        sel = (sgn * w[:, 0] > 0.02) & (w[:, 1] < 0.30)
+        if sel.sum() < 20:
+            continue
+        foot = (sgn * w[:, 0] > 0.02) & (w[:, 1] < 0.07)      # yalnızca taban/ayak bölümü
+        if foot.sum() < 20:
+            continue
+        smin, smax = w[foot].min(0), w[foot].max(0)
+        bmin, bmax = foot_box(body, sgn)
+        # hedef: ayak kutusu (altta ince bir taban payı kadar boşluk)
+        sy = 1.0
+        sz = (bmax[2] - bmin[2]) / max(smax[2] - smin[2], 1e-6)
+        sx = (bmax[0] - bmin[0]) / max(smax[0] - smin[0], 1e-6)
+        sz = float(np.clip(sz, 0.85, 1.25))
+        sx = float(np.clip(sx, 0.85, 1.25))
+        cx_s, cx_b = (smin[0] + smax[0]) / 2, (bmin[0] + bmax[0]) / 2
+        cz_s, cz_b = (smin[2] + smax[2]) / 2, (bmin[2] + bmax[2]) / 2
+        dy = bmin[1] - smin[1]                                  # tabanı ayak tabanına indir
+        t = np.clip((0.30 - w[:, 1]) / 0.22, 0, 1)              # y<0.08 -> 1, y>0.30 -> 0
+        t = np.where(sgn * w[:, 0] > 0.02, t, 0.0)
+        nx = cx_b + (w[:, 0] - cx_s) * sx
+        nz = cz_b + (w[:, 2] - cz_s) * sz
+        out[:, 0] = np.where(t > 0, w[:, 0] + t * (nx - w[:, 0]), out[:, 0])
+        out[:, 2] = np.where(t > 0, w[:, 2] + t * (nz - w[:, 2]), out[:, 2])
+        out[:, 1] = np.where(t > 0, w[:, 1] + t * dy, out[:, 1])
+    return out
+
+
+def fit(v, faces, body, ref_f, ref_m, is_male, gap, shoe=False):
     """MakeHuman koordinatlarından hedef gövdeye oturtur."""
     w = v * SCALE + OFFSET
     w = repose_arms(w, ref_f)
@@ -211,6 +260,8 @@ def fit(v, faces, body, ref_f, ref_m, is_male, gap):
             dl = 0.4 * dl + 0.6 * (M @ dl)
         w = w + dl
         w = repose_arms(w, ref_m)      # erkek kol duruşuna ince ayar
+    if shoe:
+        w = align_shoe(w, body)
     tree = cKDTree(body['pos'])
     for it in range(6):
         d, i = tree.query(w)
@@ -232,6 +283,11 @@ def fit(v, faces, body, ref_f, ref_m, is_male, gap):
     push = np.clip(gap - sd, 0, None)
     push[d > 0.15] = 0
     w = w + n * push[:, None]
+    if shoe:
+        # taban zeminde (y=0) dursun: itme adımı tabanı yer altına indirmiş olabilir.
+        lift = max(0.0, -float(w[:, 1].min()))
+        t = np.clip((0.22 - w[:, 1]) / 0.17, 0, 1)      # y<0.05 -> 1, y>0.22 -> 0 (bot sapı yerinde kalır)
+        w[:, 1] += lift * t
     return w
 
 
@@ -288,7 +344,7 @@ def main():
             if g not in genders:
                 continue
             body = fem if g == 'f' else mal
-            w = fit(v, faces, body, fem, mal, g == 'm', gap)
+            w = fit(v, faces, body, fem, mal, g == 'm', gap, shoe=is_shoe(gid))
             J, W = skin(w, body)
             name = f'{gid}_{g}.bin'
             with open(os.path.join(OUT, name), 'wb') as fh:
