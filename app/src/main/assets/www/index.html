@@ -1155,13 +1155,14 @@ function clearWorn(){
  for(const m of worn.values())if(m){if(m.parent)m.parent.remove(m);m.geometry.dispose();m.material.dispose()}
  worn.clear();
 }
-function defaultClothColor(id){let h=0;for(let i=0;i<id.length;i++)h=(h*31+id.charCodeAt(i))>>>0;return CLOTH_COL[h%CLOTH_COL.length]}
+function defaultClothColor(id){const it=clothManifestData&&clothManifestData.items.find(i=>i.id===id),gg=it&&it[clothTypeKey()];if(gg&&gg.tex)return '#ffffff';let h=0;for(let i=0;i<id.length;i++)h=(h*31+id.charCodeAt(i))>>>0;return CLOTH_COL[h%CLOTH_COL.length]}
 function buildCloth(item,buf,src,color){
  const g=item[clothTypeKey()],n=g.verts,t=g.tris;
  const pos=new Float32Array(buf.slice(0,n*12));
  const J=new Uint8Array(buf,n*12,n*4),W=new Uint8Array(buf,n*16,n*4);
  const idx=new Uint32Array(buf.slice(n*20,n*20+t*12));
  const hide=new Uint32Array(buf.slice(n*20+t*12,n*20+t*12+(g.hide||0)*4));
+ let uv=null;if(g.uv){const o=n*20+t*12+(g.hide||0)*4;uv=new Float32Array(buf.slice(o,o+n*8))}
  const bones=src.skeleton.bones,map=new Map();
  bones.forEach((b,i)=>map.set(b.name,i));
  /* GLTFLoader kemik adlarından . : / [ ] karakterlerini siler ('upperarm01.L' -> 'upperarm01L') */
@@ -1174,8 +1175,11 @@ function buildCloth(item,buf,src,color){
  geo.setAttribute('skinIndex',new THREE.BufferAttribute(si,4));
  geo.setAttribute('skinWeight',new THREE.BufferAttribute(sw,4));
  geo.setIndex(new THREE.BufferAttribute(idx,1));
+ if(uv)geo.setAttribute('uv',new THREE.BufferAttribute(uv,2));
  geo.computeVertexNormals();
- const mat=new THREE.MeshStandardMaterial({color,roughness:.8,side:THREE.DoubleSide});
+ const mo={color,roughness:.8,side:THREE.DoubleSide};
+ if(g.tex){const tx=new THREE.TextureLoader().load('./clothes/'+g.tex);tx.colorSpace=THREE.SRGBColorSpace;tx.anisotropy=4;mo.map=tx;mo.roughness=.9;if(g.alpha)mo.alphaTest=.5}
+ const mat=new THREE.MeshStandardMaterial(mo);
  const sm=new THREE.SkinnedMesh(geo,mat);
  sm.position.copy(src.position);sm.quaternion.copy(src.quaternion);sm.scale.copy(src.scale);
  sm.frustumCulled=false;sm.name='cloth_'+item.id;sm.userData.hide=hide;
