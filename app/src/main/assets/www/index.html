@@ -683,7 +683,7 @@ const HAIR_STYLES={
  female:[['none','Yok'],['bob','Bob'],['long','Uzun'],['ponytail','At kuyruğu'],['bun','Topuz'],['braid','Örgü'],['curly','Kıvırcık']]
 };
 const HAIR_DEFAULT={male:'short',female:'long'};
-const HAIR_TEX=[['duz','Düz tel'],['dalgali','Dalgalı'],['dagink','Dağınık']];
+const HAIR_TEX=[['duz','Düz tel'],['dalgali','Dalgalı'],['dagink','Kıvırcık']];
 function normHair(v){
  const out={male:HAIR_DEFAULT.male,female:HAIR_DEFAULT.female};
  for(const g of ['male','female']){
@@ -906,8 +906,8 @@ function buildHairShells(mode){
    const ux=(x-cx)/hx,uz=(z-cz)/hz,u=(y-mnY)/H;
    /* ense: boyun köşeleri, arka tarafta */
    if(isNeck[i]){
-    if(mode==='long')return uz<-0.3&&Math.abs(ux)<0.85&&u>-1.2;
-    return uz<-0.3&&Math.abs(ux)<0.85&&u>-0.6&&u<0.36;
+    if(mode==='long')return uz<-0.45&&Math.abs(ux)<0.7&&u>-1.0;
+    return uz<-0.45&&Math.abs(ux)<0.7&&u>-0.4&&u<0.3;
    }
    if(!isHead[i])return false;
    /* kulak deliği: kulağın kendisi açık kalır */
@@ -1054,8 +1054,12 @@ function buildBrowsLashes(){
   for(let k=0;k<NB;k++){
    const t=k/(NB-1);
    const bx=bcx+(t-0.5)*0.42*W;
-   const by=cy+0.13*W+0.02*W*(1-Math.pow(2*t-1,2));
-   const bz=cz+0.012*W;
+   /* kaşı göz kapağının hemen üstündeki gerçek deri yüzeyine oturt */
+   let ty=-1e9,tz=cz;
+   for(const p of side){if(Math.abs(p.x-bx)<0.06*W&&p.y>ty){ty=p.y;tz=p.z}}
+   if(ty<-1e8){ty=cy;tz=cz}
+   const by=ty+0.02*W+0.008*W*(1-Math.pow(2*t-1,2));
+   const bz=tz+0.004*W;
    const len=0.085*W*(0.8+0.4*rnd());
    const dx=sgn*0.06+(t-0.5)*0.1,dy=1,dz=0.18;
    const L=Math.hypot(dx,dy,dz);
