@@ -1117,7 +1117,9 @@ function buildCloth(item,buf,src,color){
  const idx=new Uint32Array(buf.slice(n*20,n*20+t*12));
  const bones=src.skeleton.bones,map=new Map();
  bones.forEach((b,i)=>map.set(b.name,i));
- const lut=clothManifestData.bones.map(nm=>map.has(nm)?map.get(nm):0);
+ /* GLTFLoader kemik adlarından . : / [ ] karakterlerini siler ('upperarm01.L' -> 'upperarm01L') */
+ const san=nm=>nm.replace(/\s/g,'_').replace(/[\[\]\.:\/]/g,'');
+ const lut=clothManifestData.bones.map(nm=>{const k=san(nm);if(map.has(k))return map.get(k);console.warn('kemik yok',nm);return 0});
  const si=new Uint16Array(n*4),sw=new Float32Array(n*4);
  for(let i=0;i<n*4;i++){si[i]=lut[J[i]];sw[i]=W[i]/255}
  const geo=new THREE.BufferGeometry();
